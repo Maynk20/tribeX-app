@@ -1,244 +1,286 @@
-# TribeX
+<div align="center">
 
-**TribeX** is a hyper-local social activity and micro-meetup web application built with **React**, **TypeScript**, **TanStack Start**, **Tailwind CSS**, and **Supabase**, designed to help people discover nearby plans within 15 km or join virtual sessions around shared interests.
+# 🔥 tribeX
 
----
+### Plans nearby. Squad in minutes. Zero overthinking.
 
-## Overview
+**TribeX** is a hyper-local meetup app that helps you find people to *actually do things with* — cricket at 11 PM, a study sesh, a board game night, or a virtual hangout. No more "we should hang out sometime" 💀
 
-TribeX connects people for spontaneous local plans (sports, study sessions, coworking, creative meetups, board games, wellness, and more) as well as online activities. Users can host plans, manage join requests, chat with their squad in real time, split shared expenses, and use built-in safety and reliability tools.
+<br/>
 
-### Key Objectives
+[![Live Demo](https://img.shields.io/badge/🚀_Live_Demo-tribexapp.netlify.app-6366f1?style=for-the-badge)](https://tribexapp.netlify.app)
 
-- **Hyper-local discovery:** Surface nearby in-person plans using spatial distance filtering (`15 km` default radius) alongside virtual/online plans.
-- **Frictionless participation:** Support passwordless 6-digit Email OTP sign-in/sign-up and Google OAuth, followed by category onboarding.
-- **End-to-end meetup coordination:** Combine plan creation, request approvals, real-time squad chat, expense splitting, safety check-ins, and post-meetup reliability ratings in one web experience.
-- **Production-ready SSR & serverless web delivery:** Ship fast initial renders and server API endpoints via TanStack Start, Vite, Nitro, and Netlify.
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e?style=flat-square)](LICENSE)
+[![React](https://img.shields.io/badge/React_19-20232a?style=flat-square&logo=react&logoColor=61DAFB)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Tailwind](https://img.shields.io/badge/Tailwind_v4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![Supabase](https://img.shields.io/badge/Supabase-3ecf8e?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com)
+[![TanStack](https://img.shields.io/badge/TanStack_Start-ef4444?style=flat-square)](https://tanstack.com/start)
+[![Netlify](https://img.shields.io/badge/Netlify-00c7b7?style=flat-square&logo=netlify&logoColor=white)](https://www.netlify.com)
 
----
+[**Try it**](https://tribexapp.netlify.app) · [**Report a bug**](https://github.com/Maynk20/tribeX-app/issues) · [**Request a feature**](https://github.com/Maynk20/tribeX-app/issues)
 
-## Major Features
-
-- **Activity Discovery & Filtering (`/`):** Browse nearby and virtual activities with category filters (30 categories across 5 groups: _Sports & Outdoor_, _Education & Skills_, _Tech & Creative_, _Games & Entertainment_, _Wellness_), venue amenity tags (`WiFi`, `Power Outlets`, `Quiet Zone`, `Cafe / Snacks`), distance/city filtering, and keyword search.
-- **Authentication (`/auth`):**
-  - 6-digit passwordless Email OTP flow (`/api/otp/request` and `/api/otp/verify`) backed by Supabase Auth admin verification and Nodemailer SMTP delivery.
-  - Google OAuth sign-in support.
-- **Onboarding & Profile Setup (`/onboarding`, `/complete-profile`):** Select preferred activity interests and complete user profile metadata.
-- **Host & Manage Plans (`/create`):** Create in-person or online plans with Zod validation, venue/place search, curated category covers or custom image uploads, slot limits, cost estimates, amenities, topic tags, and plan editing modals.
-- **Join Requests & Squad Management:** Review incoming join requests, approve/decline participants, manage squad membership, and receive notifications via the notification bell.
-- **Real-Time Squad Chat (`/messages`, `/chat/:activityId`):** Live squad conversations synchronized with Supabase Realtime, plus contextual memory banners and plan quick actions.
-- **Shared Expense Splitting:** Create and track group expenses inside squad chats with automatic per-person split cards.
-- **Safety, Trust & Reliability:**
-  - Safety guidelines modal, Emergency SOS modal, and in-app user/activity reporting and blocking.
-  - Post-meetup squad rating modal contributing to user reliability scores.
-- **Theming & Web Push:** Light, Dark, and System themes, plus optional OneSignal web push notifications (`/OneSignalSDKWorker.js`).
+</div>
 
 ---
 
-## Technology Stack
+## 👀 Peep the vibe
 
-| Layer                      | Technologies                                                                         |
-| :------------------------- | :----------------------------------------------------------------------------------- |
-| **Frontend UI**            | React 19, TypeScript 5.8, Tailwind CSS v4, Lucide React, Sonner                      |
-| **Routing & SSR**          | TanStack Start (`@tanstack/react-start`), TanStack Router (`@tanstack/react-router`) |
-| **Data & Validation**      | TanStack Query (`@tanstack/react-query`), Zod                                        |
-| **Build & Server Runtime** | Vite 8, Nitro (`netlify` preset in production)                                       |
-| **Backend Services**       | Supabase (PostgreSQL, Auth, Realtime, Storage), Nodemailer (SMTP OTP)                |
-| **Push Notifications**     | OneSignal Web SDK (`react-onesignal` + service worker)                               |
-| **Tooling**                | ESLint 9, Prettier 3, Bun / npm                                                      |
-
----
-
-## Architecture
-
-TribeX uses **TanStack Start** on top of **Vite** and **Nitro** for full-stack SSR and client hydration:
-
-1. **Client SPA & Routes (`src/routes/`):** File-based routing managed by TanStack Router (`src/routeTree.gen.ts`), backed by React Query for caching and Supabase Realtime subscriptions for live updates.
-2. **Custom Server Entry (`src/server.ts`):** Handles `/api/otp/request` and `/api/otp/verify` CORS and JSON endpoints, delegates page rendering and server functions (`@tanstack/react-start/server-entry`), and renders friendly fallback HTML error pages on unhandled server errors.
-3. **Database & Auth (`src/integrations/supabase/`):**
-   - Browser/SSR anon client (`client.ts`) uses `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` for user-authenticated queries enforced by Row Level Security (RLS).
-   - Server-only admin client (`client.server.ts`) uses `SUPABASE_SERVICE_ROLE_KEY` exclusively inside server functions and API routes (never exposed to client bundles).
-4. **Shared Reference Codebase (`myapp/`):** Preserves the non-Android Flutter/Dart application core (`lib/`, `assets/`, `test/`, `web/`, `pubspec.yaml`, `docs/`) as cross-platform feature reference. Native Android platform wrappers and build folders (`android/`, `myapp/android/`, Capacitor config) have been removed from the repository.
+<div align="center">
+<table>
+  <tr>
+    <td align="center"><img src="assets/screenshots/explore.jpg" width="280" alt="TribeX Explore screen"/><br/><sub><b>Explore</b> · nearby plans, filters, categories</sub></td>
+    <td align="center"><img src="assets/screenshots/profile.jpg" width="280" alt="TribeX Profile screen"/><br/><sub><b>Profile</b> · host rating & reliability score</sub></td>
+  </tr>
+</table>
+</div>
 
 ---
 
-## Repository Structure
+## 🤔 Why TribeX?
 
-```text
-.
-├── docs/                       # Audit and engineering documentation
-├── myapp/                      # Preserved non-Android Flutter/Dart reference core, web & tests
-│   ├── assets/                 # Visual assets and curated media
-│   ├── docs/                   # Additional historical/project documentation
-│   ├── lib/                    # Dart screens, models, services, widgets
-│   ├── test/                   # Flutter widget & service tests
-│   └── web/                    # Flutter web shell assets
-├── public/                     # Static public files (favicons, robots.txt, OneSignalSDKWorker.js)
-├── src/                        # Primary Web Application source
-│   ├── components/             # Feature modals, cards, navigation, and UI primitives (ui/)
-│   ├── hooks/                  # React hooks (use-auth.ts, use-location.ts)
-│   ├── integrations/supabase/  # Browser & server Supabase clients, middleware, DB types
-│   ├── lib/                    # Domain helpers, geo/categories, OTP/push server functions
-│   └── routes/                 # File-based TanStack routes
-├── supabase/
-│   ├── config.toml             # Supabase project configuration
-│   └── migrations/             # 47 SQL migrations defining tables, RPCs, RLS, triggers
-├── .env.example                # Safe environment variable template
-├── .gitignore                  # Exclusion rules for secrets, caches, builds, OS files
-├── netlify.toml                # Netlify build, preset, and security headers config
-├── package.json                # Web scripts and dependencies
-├── tsconfig.json               # TypeScript compiler configuration
-└── vite.config.ts              # Vite + TanStack Start + Nitro build configuration
+Everyone's online. Nobody's *outside*. TribeX fixes that:
+
+- 📍 **See what's happening within 15 km** (or hop on a virtual plan if you're feeling lazy)
+- 🙋 **Host your own plan** in under a minute
+- 💬 **Chat with your squad** the moment you're in
+- 💸 **Split the bill** without the awkward math
+- 🛡️ **Stay safe** with reports, blocking, SOS & reliability scores
+
+---
+
+## ✨ Features
+
+### 🔎 Discover
+- Nearby + virtual plans in one feed
+- **30 categories** across 5 groups: *Sports & Outdoor · Education & Skills · Tech & Creative · Games & Entertainment · Wellness*
+- Filters for distance, city, keywords & venue vibes (`WiFi` · `Power Outlets` · `Quiet Zone` · `Cafe / Snacks`)
+- Tabs for **Discover / Joined / Hosting** so you never lose track
+
+### 🎯 Host a plan
+- In-person or online
+- Venue / place search
+- Curated cover images or upload your own
+- Slot limits, cost estimates, amenities & topic tags
+- Edit anytime
+
+### 🤝 Squad life
+- Join requests → host approves or declines
+- Real-time group chat (Supabase Realtime)
+- Shared expense splitting with auto per-person cards
+- Notification bell + optional web push (OneSignal)
+
+### 🔐 Easy sign-in
+- Passwordless **6-digit Email OTP**
+- **Google OAuth**
+- Quick onboarding: pick your interests, finish your profile, done
+
+### 🛡️ Trust & safety
+- Safety guidelines + Emergency SOS modal
+- Report & block users or plans
+- Post-meetup squad ratings → **reliability score** (yes, "100% Reliable · Elite Host" is a real badge 😎)
+
+### 🎨 Looks good, always
+- Light, Dark & System themes
+
+---
+
+## 🔄 How it works
+
+```
+ Discover  ──▶  Request to join  ──▶  Host approves  ──▶  Squad chat  ──▶  Meet up  ──▶  Rate each other
 ```
 
 ---
 
-## Prerequisites
+## 🧰 Tech stack
 
-- **Node.js** `20+` (`netlify.toml` targets `NODE_VERSION = "20"`)
-- **npm** (or **Bun**, lockfiles `package-lock.json` and `bun.lock` are both preserved)
-- A **Supabase** project with the SQL migrations in `supabase/migrations/` applied
-- _(Optional)_ **Gmail SMTP** App Password (`GMAIL_USER` / `GMAIL_APP_PASS`) for sending OTP emails
-- _(Optional)_ **OneSignal** Web App ID & REST API Key for browser push notifications
-
----
-
-## Installation
-
-1. **Clone the repository:**
-
-   ```bash
-   git clone https://github.com/Maynk20/tribeX-app.git
-   cd tribeX-app
-   ```
-
-2. **Install dependencies:**
-
-   ```bash
-   npm install
-   ```
-
-   _(If using Bun: `bun install`)_
-
-> **Windows PowerShell note:** If PowerShell script execution policy blocks `npm.ps1` / `npx.ps1`, run commands via `npm.cmd` or directly execute binaries in `.\node_modules\.bin\vite.cmd`.
+| Layer | What we use |
+| :-- | :-- |
+| **Frontend** | React 19, TypeScript 5.8, Tailwind CSS v4, Lucide React, Sonner |
+| **Routing & SSR** | TanStack Start + TanStack Router |
+| **Data & Validation** | TanStack Query, Zod |
+| **Build & Server** | Vite 8, Nitro (`netlify` preset) |
+| **Backend** | Supabase (PostgreSQL, Auth, Realtime, Storage), Nodemailer (SMTP OTP) |
+| **Push** | OneSignal Web SDK |
+| **Tooling** | ESLint 9, Prettier 3, Bun / npm |
 
 ---
 
-## Environment Variables Setup
+## ⚡ Quick start
 
-Create a local `.env` file from `.env.example` (never commit `.env` to Git):
+**You'll need:** Node.js `20+`, npm (or Bun), and a [Supabase](https://supabase.com) project.
 
 ```bash
+# 1. clone it
+git clone https://github.com/Maynk20/tribeX-app.git
+cd tribeX-app
+
+# 2. install
+npm install        # or: bun install
+
+# 3. set up env
 cp .env.example .env
-```
 
-| Variable                        | Scope           | Required            | Description                                            |
-| :------------------------------ | :-------------- | :------------------ | :----------------------------------------------------- |
-| `SUPABASE_PROJECT_ID`           | Server          | Optional            | Supabase project reference ID                          |
-| `SUPABASE_URL`                  | Server          | Yes                 | Supabase project URL (`https://<project>.supabase.co`) |
-| `SUPABASE_PUBLISHABLE_KEY`      | Server          | Yes                 | Supabase publishable/anon key                          |
-| `SUPABASE_SERVICE_ROLE_KEY`     | **Server only** | Yes (for OTP/admin) | Supabase service role key (never prefix with `VITE_`)  |
-| `VITE_SUPABASE_PROJECT_ID`      | Client          | Optional            | Client-exposed Supabase project reference ID           |
-| `VITE_SUPABASE_URL`             | Client          | Yes                 | Client-exposed Supabase URL                            |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Client          | Yes                 | Client-exposed Supabase publishable key                |
-| `GMAIL_USER`                    | **Server only** | Optional            | Sender Gmail address for Nodemailer OTP emails         |
-| `GMAIL_APP_PASS`                | **Server only** | Optional            | Gmail App Password for SMTP transport                  |
-| `ONESIGNAL_APP_ID`              | Server          | Optional            | OneSignal application ID for push dispatch             |
-| `ONESIGNAL_REST_API_KEY`        | **Server only** | Optional            | OneSignal REST API key                                 |
-
----
-
-## Local Development
-
-Start the Vite + TanStack Start development server on port `8080`:
-
-```bash
+# 4. run it
 npm run dev
 ```
 
-Open [http://localhost:8080](http://localhost:8080) in your browser.
+Open **http://localhost:8080** and you're in 🎉
 
-Type-check and lint locally:
+> 🪟 **Windows PowerShell blocking `npm`?** Use `npm.cmd` instead, or run `.\node_modules\.bin\vite.cmd` directly.
 
-```bash
-npx tsc --noEmit
-npm run lint
-npm run format
+<details>
+<summary><b>🔑 Environment variables (click to expand)</b></summary>
+
+<br/>
+
+| Variable | Scope | Required | What it does |
+| :-- | :-- | :-- | :-- |
+| `SUPABASE_PROJECT_ID` | Server | Optional | Supabase project reference ID |
+| `SUPABASE_URL` | Server | ✅ | Supabase project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | Server | ✅ | Supabase publishable / anon key |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Server only** | ✅ (OTP/admin) | Service role key. **Never** prefix with `VITE_` |
+| `VITE_SUPABASE_PROJECT_ID` | Client | Optional | Client-side project ID |
+| `VITE_SUPABASE_URL` | Client | ✅ | Client-side Supabase URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Client | ✅ | Client-side publishable key |
+| `GMAIL_USER` | **Server only** | Optional | Sender Gmail for OTP emails |
+| `GMAIL_APP_PASS` | **Server only** | Optional | Gmail App Password |
+| `ONESIGNAL_APP_ID` | Server | Optional | OneSignal app ID |
+| `ONESIGNAL_REST_API_KEY` | **Server only** | Optional | OneSignal REST API key |
+
+</details>
+
+<details>
+<summary><b>🗄️ Database setup</b></summary>
+
+<br/>
+
+Schema, indexes, RPC functions, RLS policies, triggers and Storage config live in `supabase/migrations/` (**47 migrations**). Apply them with the Supabase CLI or the Supabase SQL Editor before going to production.
+
+</details>
+
+<details>
+<summary><b>📜 Available scripts</b></summary>
+
+<br/>
+
+| Script | Command | Description |
+| :-- | :-- | :-- |
+| `npm run dev` | `vite dev --port 8080 --strictPort` | Dev server on port 8080 |
+| `npm run build` | `vite build` | Production build |
+| `npm run build:dev` | `vite build --mode development` | Dev-mode build |
+| `npm run preview` | `vite preview` | Preview the build locally |
+| `npm run lint` | `eslint .` | Lint everything |
+| `npm run format` | `prettier --write .` | Format everything |
+
+Type-check anytime with `npx tsc --noEmit`.
+
+</details>
+
+---
+
+## 🚢 Deploy to Netlify
+
+`netlify.toml` is already set up for SSR:
+
+| Setting | Value |
+| :-- | :-- |
+| Build command | `npm run build` |
+| Publish directory | `dist` |
+| Nitro preset | `NITRO_PRESET = "netlify"` |
+| Node version | `20` |
+
+Add your env vars in **Site configuration → Environment variables**, especially the server-only ones (`SUPABASE_SERVICE_ROLE_KEY`, `GMAIL_USER`, `GMAIL_APP_PASS`, OneSignal keys).
+
+---
+
+## 🏗️ Architecture
+
+1. **Routes** (`src/routes/`) — file-based routing with TanStack Router, React Query for caching, Supabase Realtime for live updates.
+2. **Server entry** (`src/server.ts`) — handles `/api/otp/request` and `/api/otp/verify`, SSR, server functions and friendly error pages.
+3. **Supabase** (`src/integrations/supabase/`)
+   - `client.ts` → browser/SSR client, protected by Row Level Security.
+   - `client.server.ts` → admin client, **server-only**, never shipped to the browser.
+4. **`myapp/`** — the original Flutter/Dart app, kept as a feature reference. Native Android wrappers and Capacitor config were removed to keep this repo web-focused.
+
+<details>
+<summary><b>📁 Folder structure</b></summary>
+
+<br/>
+
+```text
+.
+├── assets/screenshots/         # README screenshots
+├── docs/                       # Audit & engineering docs
+├── myapp/                      # Flutter/Dart reference core
+├── public/                     # Static files (favicons, robots.txt, OneSignal worker)
+├── src/
+│   ├── components/             # Modals, cards, nav, UI primitives
+│   ├── hooks/                  # use-auth, use-location
+│   ├── integrations/supabase/  # Clients, middleware, DB types
+│   ├── lib/                    # Geo, categories, OTP & push helpers
+│   └── routes/                 # TanStack file-based routes
+├── supabase/
+│   ├── config.toml
+│   └── migrations/             # 47 SQL migrations
+├── .env.example
+├── netlify.toml
+├── package.json
+├── tsconfig.json
+└── vite.config.ts
 ```
 
----
-
-## Building & Deployment
-
-### Production Build
-
-```bash
-npm run build
-```
-
-Preview the production build locally:
-
-```bash
-npm run preview
-```
-
-### Netlify Deployment
-
-This repository includes `netlify.toml` preconfigured for Netlify SSR:
-
-- **Build command:** `npm run build`
-- **Publish directory:** `dist`
-- **Nitro preset:** `NITRO_PRESET = "netlify"`
-- **Node version:** `20`
-
-When deploying on Netlify, configure all required runtime variables in **Site configuration -> Environment variables**, especially server-only credentials (`SUPABASE_SERVICE_ROLE_KEY`, `GMAIL_USER`, `GMAIL_APP_PASS`, and optional OneSignal keys).
+</details>
 
 ---
 
-## Database & Backend Configuration
+## 🗺️ Roadmap
 
-Database schema, indexes, PostgreSQL RPC functions, Row Level Security (RLS) policies, triggers, and Storage setup are defined in chronological SQL migrations under `supabase/migrations/` (47 migration files).
+- [x] Nearby + virtual plan discovery
+- [x] Join requests & host approvals
+- [x] Real-time squad chat
+- [x] Expense splitting
+- [x] Reliability ratings
+- [ ] Installable PWA (add to home screen)
+- [ ] Rate limiting on OTP endpoints
+- [ ] Automated tests + CI
+- [ ] More cities & community growth 🌍
 
-Apply them to your Supabase instance using the Supabase CLI or Supabase SQL Editor before deploying the application in production.
-
----
-
-## Available Scripts
-
-| Script              | Command                             | Description                                |
-| :------------------ | :---------------------------------- | :----------------------------------------- |
-| `npm run dev`       | `vite dev --port 8080 --strictPort` | Start development server on port 8080      |
-| `npm run build`     | `vite build`                        | Build production client and server bundles |
-| `npm run build:dev` | `vite build --mode development`     | Build development mode output              |
-| `npm run preview`   | `vite preview`                      | Preview built bundle locally               |
-| `npm run lint`      | `eslint .`                          | Run ESLint across project files            |
-| `npm run format`    | `prettier --write .`                | Format codebase with Prettier              |
+Got an idea? [Open an issue](https://github.com/Maynk20/tribeX-app/issues) 💡
 
 ---
 
-## Screenshots
+## 🤝 Contributing
 
-No screenshots are currently included in this repository.
+PRs are welcome! Quick rules:
 
----
-
-## Security & Platform Notes
-
-- **Secret management:** `.env`, `.env.*`, keystores, certificates, and `supabase/.temp/` are excluded in `.gitignore`. Keep `SUPABASE_SERVICE_ROLE_KEY`, `GMAIL_APP_PASS`, and `ONESIGNAL_REST_API_KEY` strictly in server environment variables and never expose them in client code or Git commits.
-- **Security headers:** `netlify.toml` sets `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and long-lived immutable caching headers for `/assets/*`.
-- **Android removal notice:** Native Android build directories (`android/`, `myapp/android/`), `capacitor.config.ts`, `scripts/prepare-capacitor-build.js`, and `myapp/flutter_launcher_icons.yaml` have been removed to maintain a clean Web-focused repository. Android APK/Gradle/Capacitor native builds are no longer runnable directly from this repository.
+1. Branch off `master`.
+2. Keep changes small and focused.
+3. Run `npx tsc --noEmit`, `npm run lint` and `npm run build` before opening a PR.
+4. **Never** commit `.env`, secrets or build output (`dist/`, `.output/`, `.netlify/`, `node_modules/`).
+5. Don't rewrite published Git history (no force push / rebase / amend on pushed commits). See [AGENTS.md](AGENTS.md).
 
 ---
 
-## Contributing
+## 🔒 Security notes
 
-1. Create a feature branch from `master`.
-2. Keep changes scoped and run `npx tsc --noEmit`, `npm run lint`, and `npm run build` before opening a pull request.
-3. Never commit `.env` files, API secrets, or generated build artifacts (`dist/`, `.output/`, `.netlify/`, `node_modules/`).
-4. Avoid rewriting published Git history (`force push`, `rebase`, or amending pushed commits), per [AGENTS.md](AGENTS.md).
+- Secrets stay in server env vars only. `.env*` files are git-ignored.
+- `netlify.toml` ships with `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and long-lived caching for `/assets/*`.
+- Found a vulnerability? Please open a private report via the repo's **Security** tab instead of a public issue.
 
 ---
 
-## License
+## 📄 License
 
-No `LICENSE` file is currently present in this repository.
+Released under the [MIT License](LICENSE). Use it, learn from it, build on it. ✌️
+
+---
+
+<div align="center">
+
+### If TribeX made you smile, drop a ⭐ — it really helps!
+
+Built with ☕ and way too many late nights by [**Mayank Thakkar**](https://github.com/Maynk20)
+
+</div>
