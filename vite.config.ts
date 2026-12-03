@@ -1,3 +1,4 @@
+import type {} from "nitro/vite";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 const isCapacitorBuild = process.env.CAPACITOR_BUILD === "true";
@@ -9,6 +10,7 @@ export default defineConfig({
   },
   vite: {
     base: isCapacitorBuild ? "./" : "/",
+    ...(isCapacitorBuild ? {} : { nitro: { renderer: false } }),
     server: {
       open: false,
     },
