@@ -9,17 +9,16 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import appCss from "../styles.css?url";
 import { BottomNav } from "../components/bottom-nav";
 import { Toaster } from "../components/ui/sonner";
-import { GlobalProgressBar, PageLoader } from "../components/ui/loader";
+import { GlobalProgressBar } from "../components/ui/loader";
 import { useAuth } from "../hooks/use-auth";
 import { getProfile, saveVerifiedProfileLocation } from "../lib/services";
 import { initOneSignal } from "../lib/onesignal";
-import { WelcomeSplash } from "../components/welcome-splash";
 import { ThemeProvider } from "../lib/theme";
 
 function NotFoundComponent() {
@@ -165,25 +164,11 @@ function AppShell() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
-  const [showSplash, setShowSplash] = useState(() => {
-    if (typeof window !== "undefined") {
-      return !window.sessionStorage.getItem("tribex:welcome-shown");
-    }
-    return true;
-  });
-
-  const handleSplashComplete = () => {
-    setShowSplash(false);
-    if (typeof window !== "undefined") {
-      window.sessionStorage.setItem("tribex:welcome-shown", "true");
-    }
-  };
-
   const { data: profile } = useQuery({
-    queryKey: ["onboarding-status", user?.id],
+    queryKey: ["profile", user?.id],
     queryFn: () => getProfile(user!.id),
     enabled: !!user,
-    staleTime: 60_000,
+    staleTime: 2 * 60 * 1000,
   });
 
   const needsProfile =
@@ -232,10 +217,9 @@ function AppShell() {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-background text-foreground">
-      {showSplash && <WelcomeSplash profile={profile} onComplete={handleSplashComplete} />}
       <GlobalProgressBar />
       <main className={hideChrome ? "flex-1" : "flex-1 pb-24"}>
-        {loading ? <PageLoader label="Getting things ready" /> : <Outlet />}
+        <Outlet />
       </main>
       {!hideChrome && <BottomNav />}
       <Toaster position="top-center" />

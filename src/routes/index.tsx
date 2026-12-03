@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ListSkeleton } from "../components/ui/loader";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -44,11 +44,21 @@ import { friendlyError } from "@/lib/friendly-error";
 import { PlaceSearch } from "@/components/place-search";
 import { SafetyDisclaimerModal } from "@/components/safety-disclaimer-modal";
 import { NotificationsBell } from "@/components/notifications-bell";
-import { ManageRequestsModal } from "@/components/manage-requests-modal";
-import { EditPlanModal } from "@/components/edit-plan-modal";
-import { ReportModal } from "@/components/report-modal";
 import { ActivityCard } from "@/components/activity-card";
-import { SearchFilterSheet, type SortKey } from "@/components/search-filter-sheet";
+import type { SortKey } from "@/components/search-filter-sheet";
+
+const SearchFilterSheet = lazy(() =>
+  import("@/components/search-filter-sheet").then((m) => ({ default: m.SearchFilterSheet })),
+);
+const ManageRequestsModal = lazy(() =>
+  import("@/components/manage-requests-modal").then((m) => ({ default: m.ManageRequestsModal })),
+);
+const EditPlanModal = lazy(() =>
+  import("@/components/edit-plan-modal").then((m) => ({ default: m.EditPlanModal })),
+);
+const ReportModal = lazy(() =>
+  import("@/components/report-modal").then((m) => ({ default: m.ReportModal })),
+);
 
 export const Route = createFileRoute("/")({
   component: Explore,
@@ -164,10 +174,11 @@ function Explore() {
     [myRequests],
   );
 
+  const exploreHostedIds = (mineJoined?.hosted ?? []).map((a) => a.id);
   const { data: hostPending = [] } = useQuery({
-    queryKey: ["pending-requests-host", user?.id],
-    queryFn: () => listPendingRequestsForHost(user!.id),
-    enabled: !!user,
+    queryKey: ["pending-requests-host", user?.id, exploreHostedIds.join(",")],
+    queryFn: () => listPendingRequestsForHost(user!.id, exploreHostedIds),
+    enabled: !!user && !!mineJoined && exploreHostedIds.length > 0,
     staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
   });
@@ -934,24 +945,51 @@ function Explore() {
         </button>
       )}
 
-      <SearchFilterSheet
-        open={filterOpen}
-        onClose={() => setFilterOpen(false)}
-        sort={sort}
-        onSortChange={setSort}
-        freeOnly={freeOnly}
-        onToggleFreeOnly={() => setFreeOnly((v) => !v)}
-        spotsOnly={spotsOnly}
-        onToggleSpotsOnly={() => setSpotsOnly((v) => !v)}
-        todayOnly={todayOnly}
-        onToggleTodayOnly={() => setTodayOnly((v) => !v)}
-        weekendOnly={weekendOnly}
-        onToggleWeekendOnly={() => setWeekendOnly((v) => !v)}
-        verifiedHostsOnly={verifiedHostsOnly}
-        onToggleVerifiedHostsOnly={() => setVerifiedHostsOnly((v) => !v)}
-        activeFilterCount={activeFilterCount}
-        onReset={resetAllFilters}
-      />
+      <Suspense fallback={null}>
+        {filterOpen && (
+          <SearchFilterSheet
+            open
+            onClose={() => setFilterOpen(false)}
+            sort={sort}
+            onSortChange={setSort}
+            freeOnly={freeOnly}
+            onToggleFreeOnly={() => setFreeOnly((v) => !v)}
+            spotsOnly={spotsOnly}
+            onToggleSpotsOnly={() => setSpotsOnly((v) => !v)}
+            todayOnly={todayOnly}
+            onToggleTodayOnly={() => setTodayOnly((v) => !v)}
+            weekendOnly={weekendOnly}
+            onToggleWeekendOnly={() => setWeekendOnly((v) => !v)}
+            verifiedHostsOnly={verifiedHostsOnly}
+            onToggleVerifiedHostsOnly={() => setVerifiedHostsOnly((v) => !v)}
+            activeFilterCount={activeFilterCount}
+            onReset={resetAllFilters}
+          />
+        )}
+
+        {manageActivityId !== null && (
+          <ManageRequestsModal
+            activityId={manageActivityId}
+            activityTitle={activities.find((a) => a.id === manageActivityId)?.title}
+            open
+            onClose={() => setManageActivityId(null)}
+          />
+        )}
+
+        {!!editingPlan && (
+          <EditPlanModal open activity={editingPlan} onClose={() => setEditingPlan(null)} />
+        )}
+
+        {reportingPlan && (
+          <ReportModal
+            open
+            onClose={() => setReportingPlan(null)}
+            targetType="activity"
+            targetId={reportingPlan.id}
+            targetTitle={reportingPlan.title}
+          />
+        )}
+      </Suspense>
 
       <SafetyDisclaimerModal
         open={pendingJoinId !== null}
@@ -962,26 +1000,6 @@ function Explore() {
           if (id) join.mutate(id);
         }}
       />
-      <ManageRequestsModal
-        activityId={manageActivityId}
-        activityTitle={activities.find((a) => a.id === manageActivityId)?.title}
-        open={manageActivityId !== null}
-        onClose={() => setManageActivityId(null)}
-      />
-      <EditPlanModal
-        open={!!editingPlan}
-        activity={editingPlan}
-        onClose={() => setEditingPlan(null)}
-      />
-      {reportingPlan && (
-        <ReportModal
-          open={!!reportingPlan}
-          onClose={() => setReportingPlan(null)}
-          targetType="activity"
-          targetId={reportingPlan.id}
-          targetTitle={reportingPlan.title}
-        />
-      )}
       {deletingPlan &&
         typeof document !== "undefined" &&
         createPortal(

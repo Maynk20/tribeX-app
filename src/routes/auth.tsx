@@ -23,8 +23,8 @@ function AuthPage() {
     if (!loading && user) navigate({ to: "/" });
   }, [user, loading, navigate]);
 
-  if (loading || user) {
-    return <PageLoader label="Checking session" />;
+  if (user) {
+    return <PageLoader label="Redirecting" />;
   }
 
   async function onGoogle() {

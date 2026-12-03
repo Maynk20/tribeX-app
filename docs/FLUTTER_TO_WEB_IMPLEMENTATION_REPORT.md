@@ -102,3 +102,30 @@ All checks below ran cleanly **after** the final edit (`src/routes/__root.tsx`):
 - **Camera Capture:** Web uses HTML file input (`capture="environment"`) inside `src/components/cover-picker-modal.tsx` instead of Android native `image_picker` / Capacitor camera plugin.
 - **Push Notifications & Haptics:** Push registration uses OneSignal Web / Service Worker rather than Android FCM background channels, and haptic feedback is omitted/no-op on standard desktop browsers.
 - **Deployment Target:** Production Netlify SSR uses `NITRO_PRESET=netlify` emitting `.netlify/functions-internal/server`, matching `netlify.toml`.
+
+---
+
+## 5. Netlify Production White-Screen, Auth Fix & Performance Optimization Pass
+
+### Root Causes Found & Fixed
+1. **Netlify White Screen (`index.html` Nitro Renderer Override & `process.env` Guard):**
+   - Nitro auto-detected root `index.html` (`Using index.html as renderer template.`) and bound `/**` in `.netlify/functions-internal/server/main.mjs` to raw `index.html` (`<script type="module" src="/src/entry-client.tsx"></script>`) instead of TanStack Start SSR (`_chunks/ssr-renderer.mjs`). Updated `vite.config.ts` with `nitro: { renderer: false }` for non-Capacitor builds so Netlify serves SSR HTML pointing to built `/assets/index-*.js` and CSS chunks cleanly.
+   - Guarded `typeof process !== "undefined"` in `src/integrations/supabase/client.ts` so browser bundles never throw `ReferenceError: process is not defined` when `VITE_SUPABASE_*` env vars are unset at build time.
+2. **`/auth` Route Crash (`nodemailer` Browser Leak -> `src/lib/otp-auth.server.ts`):**
+   - `src/lib/otp-auth.functions.ts` imported `nodemailer` and exported server handlers at top level, bundling `228 KB` of `nodemailer` + `{ EventEmitter: undefined }` browser-external stubs into `auth-*.js` (`229.9 KB`, throwing `Class extends value undefined` on browser load).
+   - Isolated all server-only OTP/SMTP/admin logic into `src/lib/otp-auth.server.ts` (with explicit 5s/7s SMTP timeouts and clear `SUPABASE_SERVICE_ROLE_KEY` check), dynamically imported inside `.handler(...)` in `src/lib/otp-auth.functions.ts`, updated `src/server.ts` imports, removed `zod` bloat from `.functions.ts` (`otp-auth.functions.ts`, `push.functions.ts`, `urgent-push.functions.ts`), and rendered the `/auth` form immediately without blocking behind a checking-session spinner.
+   - Result: `dist/assets/auth-*.js` shrank from **`229.9 KB` to `13.8 KB`** (`94%` reduction) with `LEAK_COUNT=0` across all client assets.
+3. **Eliminated 2.7s Blocking Splash Curtain, SSR Hydration Mismatch, & Slow Query Waterfalls:**
+   - Removed the 2.7s fullscreen `<WelcomeSplash />` overlay and global `{loading ? <PageLoader /> : <Outlet />}` blocker from `src/routes/__root.tsx`, and fixed `useAuth()` (`src/hooks/use-auth.ts`) to match SSR initial state and hydrate synchronously from `localStorage` in `< 1ms`.
+   - Unified profile caching onto `["profile", user.id]` across `__root.tsx`, `index.tsx`, `create.tsx`, and `profile.tsx`.
+   - Replaced `10` blocking remote `supabase.auth.getUser()` network pre-checks in `src/lib/services.ts` with local `getSessionUserId()`, parallelized `getUserActivities()` (`Promise.all`), skipped redundant `3-arg RPC` retry in `fetchNearbyActivities()`, passed preloaded `hostedIds` to `listPendingRequestsForHost()`, narrowed `messages` preview column selection, added `4s`/`3.5s` `AbortController` timeouts on Nominatim/Photon/Google Places geocoding (`src/lib/place-providers.ts`, `src/routes/create.tsx`), removed duplicate unused `getUserStats` fetch & blocking `PageLoader` on `src/routes/profile.tsx`, and removed `refetchOnMount: "always"` on `src/routes/messages.tsx`.
+4. **Bundle & Dead-Code Cleanup (`44` Unused Files Removed + Lazy Modals):**
+   - Deleted `43` unused shadcn template components in `src/components/ui/` (retaining `dialog.tsx`, `loader.tsx`, `popover.tsx`, `sonner.tsx`) plus `src/components/welcome-splash.tsx` and unused welcome CSS rules in `src/styles.css`. CSS bundle `styles-*.css` dropped from **`108.1 KB` to `68.03 kB` (`11.61 kB` gzip)**.
+   - Lazy-loaded heavy route modals (`SearchFilterSheet`, `ManageRequestsModal`, `EditPlanModal`, `ReportModal`, `EmergencySosModal`, `RateSquadModal`, `SplitExpenseModal`, `CoverPickerModal`) via `React.lazy` + `Suspense`.
+
+### Updated Post-Final-Edit Verification
+- `git status --short -- myapp` & `git diff -- myapp` -> empty (`/myapp` untouched)
+- `tsc --noEmit` -> **`TSC=0`**, `eslint` -> **`ESLINT=0`**, `prettier --check` -> **`PRETTIER=0`**
+- `ALL_UNIT_ASSERTIONS_PASSED: 5 modules verified` (`verify_parity.mjs`)
+- `CAP_BUILD=0` (`vite build` w/ `CAPACITOR_BUILD=true` + `scripts/prepare-capacitor-build.js`), `VITE_BUILD=0` (default Nitro build), `NETLIFY_BUILD=0` (`NITRO_PRESET=netlify`)
+- `NETLIFY_FN_TEST=0`: invoked `.netlify/functions-internal/server/server.mjs` directly across all `8` routes (`/`, `/auth`, `/create`, `/messages`, `/profile`, `/terms-and-policies`, `/complete-profile`, `/onboarding`) -> **HTTP `200` on all 8 routes**, `missing=0` assets in `dist/`, `rawEntryClient=false`, `themeAndFonts=true`, and `POST /api/otp/request` -> HTTP `200` (`NO_ACCOUNT`).

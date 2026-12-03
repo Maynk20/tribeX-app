@@ -5,15 +5,15 @@ import type { Place } from "@/components/place-search";
 
 export type PlaceResult = {
   id: string;
-  title: string;              // primary label e.g. "Gangeswar Mahadev Temple"
-  subtitle: string;           // hierarchical: locality, town, state
-  full: string;               // full display string
+  title: string; // primary label e.g. "Gangeswar Mahadev Temple"
+  subtitle: string; // hierarchical: locality, town, state
+  full: string; // full display string
   lat: number;
   lon: number;
   city: string;
   state?: string;
   postcode?: string;
-  kind?: string;              // e.g. "temple", "park", "village"
+  kind?: string; // e.g. "temple", "park", "village"
 };
 
 export function toPlace(r: PlaceResult): Place {
@@ -101,7 +101,9 @@ async function searchPhoton(q: string, signal: AbortSignal): Promise<PlaceResult
   if (!res.ok) throw new Error("Photon search failed");
   const data = (await res.json()) as { features: PhotonFeature[] };
   // Prefer India results; keep others as tail so obscure landmark spellings still surface.
-  const inIndia = data.features.filter((f) => (f.properties.countrycode || "").toUpperCase() === "IN");
+  const inIndia = data.features.filter(
+    (f) => (f.properties.countrycode || "").toUpperCase() === "IN",
+  );
   const rest = data.features.filter((f) => (f.properties.countrycode || "").toUpperCase() !== "IN");
   return [...inIndia, ...rest].map(photonToResult);
 }
@@ -122,7 +124,9 @@ async function searchPincode(pin: string, signal: AbortSignal): Promise<PlaceRes
   });
   if (!res.ok) return [];
   const data = (await res.json()) as Array<{
-    display_name: string; lat: string; lon: string;
+    display_name: string;
+    lat: string;
+    lon: string;
     address?: Record<string, string | undefined>;
   }>;
   return data.map((r, i) => {
@@ -163,7 +167,11 @@ type GAutoSuggestion = {
   };
 };
 
-async function searchGoogle(q: string, signal: AbortSignal, apiKey: string): Promise<PlaceResult[]> {
+async function searchGoogle(
+  q: string,
+  signal: AbortSignal,
+  apiKey: string,
+): Promise<PlaceResult[]> {
   const autoRes = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
     method: "POST",
     signal,
@@ -208,50 +216,62 @@ async function searchGoogle(q: string, signal: AbortSignal, apiKey: string): Pro
     }),
   );
 
-  return suggestions.map((s, i) => {
-    const d = details[i];
-    const comps = d?.addressComponents ?? [];
-    const find = (t: string) => comps.find((c) => c.types.includes(t))?.longText;
-    const city = find("locality") || find("administrative_area_level_2") || "";
-    const state = find("administrative_area_level_1");
-    const postcode = find("postal_code");
-    const title = s.structuredFormat?.mainText?.text || d?.displayName?.text || s.text?.text || "Place";
-    const subtitle = s.structuredFormat?.secondaryText?.text || d?.formattedAddress || "";
-    return {
-      id: s.placeId,
-      title,
-      subtitle,
-      full: d?.formattedAddress || `${title}${subtitle ? `, ${subtitle}` : ""}`,
-      lat: d?.location?.latitude ?? 0,
-      lon: d?.location?.longitude ?? 0,
-      city,
-      state,
-      postcode,
-    };
-  }).filter((r) => r.lat !== 0 || r.lon !== 0);
+  return suggestions
+    .map((s, i) => {
+      const d = details[i];
+      const comps = d?.addressComponents ?? [];
+      const find = (t: string) => comps.find((c) => c.types.includes(t))?.longText;
+      const city = find("locality") || find("administrative_area_level_2") || "";
+      const state = find("administrative_area_level_1");
+      const postcode = find("postal_code");
+      const title =
+        s.structuredFormat?.mainText?.text || d?.displayName?.text || s.text?.text || "Place";
+      const subtitle = s.structuredFormat?.secondaryText?.text || d?.formattedAddress || "";
+      return {
+        id: s.placeId,
+        title,
+        subtitle,
+        full: d?.formattedAddress || `${title}${subtitle ? `, ${subtitle}` : ""}`,
+        lat: d?.location?.latitude ?? 0,
+        lon: d?.location?.longitude ?? 0,
+        city,
+        state,
+        postcode,
+      };
+    })
+    .filter((r) => r.lat !== 0 || r.lon !== 0);
 }
 
 export async function searchPlaces(q: string, signal?: AbortSignal): Promise<PlaceResult[]> {
   const term = q.trim();
   if (term.length < 2) return [];
-  const sig = signal ?? new AbortController().signal;
+  const timeoutCtrl = new AbortController();
+  const timer = setTimeout(() => timeoutCtrl.abort(), 4000);
+  const onCallerAbort = () => timeoutCtrl.abort();
+  signal?.addEventListener("abort", onCallerAbort, { once: true });
+  const sig = timeoutCtrl.signal;
   const isPincode = /^\d{6}$/.test(term);
   const key = (import.meta.env.VITE_GOOGLE_PLACES_API_KEY as string | undefined)?.trim();
-  if (key) {
-    try {
-      const g = await searchGoogle(term, sig, key);
-      if (g.length) return g;
-    } catch (e) {
-      if ((e as Error).name === "AbortError") throw e;
-      // fall through to Photon
+  try {
+    if (key) {
+      try {
+        const g = await searchGoogle(term, sig, key);
+        if (g.length) return g;
+      } catch (e) {
+        if ((e as Error).name === "AbortError" && signal?.aborted) throw e;
+        // fall through to Photon
+      }
     }
+    if (isPincode) {
+      const [pins, photon] = await Promise.all([
+        searchPincode(term, sig).catch(() => []),
+        searchPhoton(term, sig).catch(() => []),
+      ]);
+      return [...pins, ...photon];
+    }
+    return await searchPhoton(term, sig);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onCallerAbort);
   }
-  if (isPincode) {
-    const [pins, photon] = await Promise.all([
-      searchPincode(term, sig).catch(() => []),
-      searchPhoton(term, sig).catch(() => []),
-    ]);
-    return [...pins, ...photon];
-  }
-  return searchPhoton(term, sig);
 }

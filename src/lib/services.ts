@@ -44,6 +44,11 @@ export type JoinedActivity = ActivityWithHost & {
   join_status: "accepted" | "pending";
 };
 
+async function getSessionUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user?.id ?? null;
+}
+
 async function fetchPublicProfiles(ids: string[]): Promise<Map<string, PublicProfile>> {
   const unique = Array.from(new Set(ids.filter(Boolean)));
   if (unique.length === 0) return new Map();
@@ -177,32 +182,12 @@ export async function fetchNearbyActivities(
       limit_count: limit,
       offset_count: offset,
     });
-    if (!error && Array.isArray(data) && data.length > 0) {
-      return attachHosts(data);
+    if (!error && Array.isArray(data)) {
+      if (data.length > 0) return attachHosts(data);
+      return listActivities();
     }
   } catch (err) {
-    console.warn("[fetchNearbyActivities] 5-arg RPC failed, trying 3-arg", err);
-  }
-
-  try {
-    const { data, error } = await (
-      supabase as unknown as {
-        rpc: (
-          fn: string,
-          params: Record<string, unknown>,
-        ) => Promise<{ data: Activity[] | null; error: unknown }>;
-      }
-    ).rpc("get_nearby_activities", {
-      user_lat: lat,
-      user_lng: lng,
-      radius_km: radiusKm,
-    });
-    if (!error && Array.isArray(data) && data.length > 0) {
-      const slice = data.slice(offset, offset + limit);
-      return attachHosts(slice);
-    }
-  } catch (err) {
-    console.warn("[fetchNearbyActivities] 3-arg RPC failed, falling back to listActivities", err);
+    console.warn("[fetchNearbyActivities] RPC failed, falling back to listActivities", err);
   }
 
   return listActivities();
@@ -228,8 +213,7 @@ export type NewActivity = {
 };
 
 export async function createActivity(input: NewActivity) {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
+  const uid = await getSessionUserId();
   if (!uid) throw new Error("You must be signed in to post a plan");
   const { data, error } = await supabase
     .from("activities")
@@ -344,8 +328,7 @@ export async function uploadActivityImage(userId: string, file: File): Promise<s
 
 // ---------- Join requests ----------
 export async function requestToJoin(activityId: string) {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
+  const uid = await getSessionUserId();
   if (!uid) throw new Error("Sign in to request to join");
   // Guard against re-joining, host, blocked, and GPS only for in-person plans (matches Flutter + RLS).
   const { data: act } = await supabase
@@ -407,15 +390,20 @@ export async function listMyJoinRequests(userId: string): Promise<JoinRequest[]>
   return data ?? [];
 }
 
-export async function listPendingRequestsForHost(hostId: string): Promise<JoinRequestWithUser[]> {
-  // RLS: host can see requests for their activities. Filter to pending only.
-  const { data: hosted, error: hErr } = await supabase
-    .from("activities")
-    .select("id")
-    .eq("host_id", hostId)
-    .limit(25);
-  if (hErr) throw hErr;
-  const ids = (hosted ?? []).map((a) => a.id);
+export async function listPendingRequestsForHost(
+  hostId: string,
+  preloadedHostedIds?: string[],
+): Promise<JoinRequestWithUser[]> {
+  let ids = preloadedHostedIds;
+  if (!ids) {
+    const { data: hosted, error: hErr } = await supabase
+      .from("activities")
+      .select("id")
+      .eq("host_id", hostId)
+      .limit(25);
+    if (hErr) throw hErr;
+    ids = (hosted ?? []).map((a) => a.id);
+  }
   if (ids.length === 0) return [];
   const { data, error } = await supabase
     .from("join_requests")
@@ -668,8 +656,7 @@ export async function removeUserFromActivity(activityId: string, userId: string)
 }
 
 export async function leaveActivity(activityId: string): Promise<void> {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
+  const uid = await getSessionUserId();
   if (!uid) throw new Error("Sign in to leave activity");
 
   const { error } = await supabase
@@ -831,95 +818,97 @@ export async function getUserStats(userId: string) {
 }
 
 export async function getUserActivities(userId: string) {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
+  const uid = await getSessionUserId();
   if (!uid || uid !== userId) throw new Error("Sign in to view your plans");
 
-  let hostedData: ActivityWithHost[] = [];
-  try {
-    const { data: hosted, error: e1 } = await supabase
-      .from("activities")
-      .select(
-        "*, host:profiles!activities_host_id_fkey(id, full_name, username, avatar_url, rating, is_verified, reliability_score)",
-      )
-      .eq("host_id", userId)
-      .is("deleted_at", null)
-      .order("date_time", { ascending: false })
-      .limit(25);
-    if (!e1 && hosted) {
-      hostedData = hosted.map((a) => ({
-        ...a,
-        host: cleanPublicProfile(a.host),
-      })) as ActivityWithHost[];
-    } else {
+  const fetchHosted = async (): Promise<ActivityWithHost[]> => {
+    try {
+      const { data: hosted, error: e1 } = await supabase
+        .from("activities")
+        .select(
+          "*, host:profiles!activities_host_id_fkey(id, full_name, username, avatar_url, rating, is_verified, reliability_score)",
+        )
+        .eq("host_id", userId)
+        .is("deleted_at", null)
+        .order("date_time", { ascending: false })
+        .limit(25);
+      if (!e1 && hosted) {
+        return hosted.map((a) => ({
+          ...a,
+          host: cleanPublicProfile(a.host),
+        })) as ActivityWithHost[];
+      }
       throw e1 || new Error("Failed hosted query");
+    } catch {
+      const { data: plainHosted } = await supabase
+        .from("activities")
+        .select("*")
+        .eq("host_id", userId)
+        .is("deleted_at", null)
+        .order("date_time", { ascending: false })
+        .limit(25);
+      return attachHosts((plainHosted ?? []) as Activity[]);
     }
-  } catch {
-    // Fallback: fetch hosted without join and attach hosts
-    const { data: plainHosted } = await supabase
-      .from("activities")
-      .select("*")
-      .eq("host_id", userId)
-      .is("deleted_at", null)
-      .order("date_time", { ascending: false })
-      .limit(25);
-    hostedData = await attachHosts((plainHosted ?? []) as Activity[]);
-  }
+  };
 
-  let joinedResData: {
+  type JoinedPair = {
     status: string;
     checked_in_at: string | null;
     activity: ActivityWithHost | null;
-  }[] = [];
-  try {
-    const { data: joined, error: e2 } = await supabase
-      .from("join_requests")
-      .select(
-        "status, checked_in_at, activity:activities(*, host:profiles!activities_host_id_fkey(id, full_name, username, avatar_url, rating, is_verified, reliability_score))",
-      )
-      .eq("user_id", userId)
-      .eq("status", "accepted")
-      .limit(25);
-    if (!e2 && joined) {
-      joinedResData = joined.map((r) => {
-        const act = r.activity as (Activity & { host?: unknown }) | null;
-        return {
-          status: r.status,
-          checked_in_at: r.checked_in_at,
-          activity: act
-            ? ({ ...act, host: cleanPublicProfile(act.host) } as ActivityWithHost)
-            : null,
-        };
-      });
-    } else {
-      throw e2 || new Error("Failed joined query");
-    }
-  } catch {
-    // Fallback: query join_requests with flat activity
+  };
+
+  const fetchJoined = async (): Promise<JoinedPair[]> => {
     try {
-      const { data: plainJoined } = await supabase
+      const { data: joined, error: e2 } = await supabase
         .from("join_requests")
-        .select("status, checked_in_at, activity:activities(*)")
+        .select(
+          "status, checked_in_at, activity:activities(*, host:profiles!activities_host_id_fkey(id, full_name, username, avatar_url, rating, is_verified, reliability_score))",
+        )
         .eq("user_id", userId)
         .eq("status", "accepted")
         .limit(25);
-      if (plainJoined) {
-        const acts = plainJoined.map((r) => r.activity).filter(Boolean) as unknown as Activity[];
-        const attached = await attachHosts(acts);
-        const actMap = new Map(attached.map((a) => [a.id, a]));
-        joinedResData = plainJoined.map((r) => {
-          const act = r.activity as unknown as Activity | null;
+      if (!e2 && joined) {
+        return joined.map((r) => {
+          const act = r.activity as (Activity & { host?: unknown }) | null;
           return {
             status: r.status,
             checked_in_at: r.checked_in_at,
-            activity: act ? (actMap.get(act.id) ?? null) : null,
+            activity: act
+              ? ({ ...act, host: cleanPublicProfile(act.host) } as ActivityWithHost)
+              : null,
           };
         });
       }
-    } catch (err) {
-      console.error("[getUserActivities] joined fallback failed", err);
+      throw e2 || new Error("Failed joined query");
+    } catch {
+      try {
+        const { data: plainJoined } = await supabase
+          .from("join_requests")
+          .select("status, checked_in_at, activity:activities(*)")
+          .eq("user_id", userId)
+          .eq("status", "accepted")
+          .limit(25);
+        if (plainJoined) {
+          const acts = plainJoined.map((r) => r.activity).filter(Boolean) as unknown as Activity[];
+          const attached = await attachHosts(acts);
+          const actMap = new Map(attached.map((a) => [a.id, a]));
+          return plainJoined.map((r) => {
+            const act = r.activity as unknown as Activity | null;
+            return {
+              status: r.status,
+              checked_in_at: r.checked_in_at,
+              activity: act ? (actMap.get(act.id) ?? null) : null,
+            };
+          });
+        }
+      } catch (err) {
+        console.error("[getUserActivities] joined fallback failed", err);
+      }
+      return [];
     }
-  }
+  };
+
+  const [hostedData, joinedResData] = await Promise.all([fetchHosted(), fetchJoined()]);
 
   const archiveCutoff = Date.now() - EVENT_ARCHIVE_MS;
   const hostedRows = hostedData.filter((a) => new Date(a.date_time).getTime() >= archiveCutoff);
@@ -965,7 +954,7 @@ export async function listUserChatsWithPreview(userId: string): Promise<UserChat
   const ids = chats.map((c) => c.id);
   const { data: recentRows } = await supabase
     .from("messages")
-    .select("*")
+    .select("id, activity_id, sender_id, text, created_at")
     .in("activity_id", ids)
     .order("created_at", { ascending: false })
     .limit(Math.max(80, ids.length * 4));
@@ -1025,8 +1014,7 @@ export async function listMessages(
 }
 
 export async function sendMessage(activityId: string, text: string) {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
+  const uid = await getSessionUserId();
   if (!uid) throw new Error("Sign in to send messages");
   const { data, error } = await supabase
     .from("messages")
@@ -1131,8 +1119,7 @@ export async function createExpense(input: {
   splitType: "equal" | "custom";
   customAmounts?: Record<string, number>; // only for custom
 }): Promise<ExpenseWithShares> {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
+  const uid = await getSessionUserId();
   if (!uid) throw new Error("Sign in to create an expense");
   if (input.memberIds.length === 0) throw new Error("Select at least one member");
   // Work in whole paise for every intermediate calculation — floating point
@@ -1455,8 +1442,7 @@ export async function upsertRating(input: {
   badges: string[];
   comment?: string | null;
 }): Promise<Rating> {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
+  const uid = await getSessionUserId();
   if (!uid) throw new Error("Sign in to rate");
   if (uid === input.reviewee_id) throw new Error("You can't rate yourself");
   if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
@@ -1562,8 +1548,7 @@ export async function listRateableParticipants(
 export type Block = Database["public"]["Tables"]["blocks"]["Row"];
 
 export async function blockUser(targetId: string): Promise<void> {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
+  const uid = await getSessionUserId();
   if (!uid) throw new Error("Sign in to block users");
   if (uid === targetId) throw new Error("You cannot block yourself");
 
@@ -1598,8 +1583,7 @@ export async function blockUser(targetId: string): Promise<void> {
 }
 
 export async function unblockUser(targetId: string): Promise<void> {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
+  const uid = await getSessionUserId();
   if (!uid) throw new Error("Sign in to unblock users");
 
   try {
@@ -1683,8 +1667,7 @@ export async function submitReport(input: {
   reason: ReportReason;
   notes?: string;
 }): Promise<boolean> {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
+  const uid = await getSessionUserId();
   if (!uid) throw new Error("Sign in to submit a report");
   try {
     const { error } = await (

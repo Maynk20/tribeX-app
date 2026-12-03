@@ -54,8 +54,7 @@ function Messages() {
     queryKey: ["chats-preview", user?.id],
     queryFn: () => listUserChatsWithPreview(user!.id),
     enabled: !!user,
-    staleTime: 10_000,
-    refetchOnMount: "always",
+    staleTime: 30_000,
     refetchOnWindowFocus: true,
   });
 
@@ -72,7 +71,15 @@ function Messages() {
     };
   }, [qc, user?.id]);
 
-  if (!loading && !user) {
+  if (loading) {
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pt-6 sm:px-6">
+        <ListSkeleton count={4} variant="row" />
+      </div>
+    );
+  }
+
+  if (!user) {
     return (
       <div className="page-in mx-auto flex w-full max-w-md flex-col items-start gap-4 px-5 pt-10">
         <h1 className="text-2xl font-bold tracking-tight">Your squad chats</h1>

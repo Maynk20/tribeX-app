@@ -148,8 +148,14 @@
 }
 
 @keyframes lobby-fade-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @utility page-in {
@@ -157,45 +163,23 @@
 }
 
 @keyframes loader-slide {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(400%); }
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
 }
 
 @keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @utility animate-fade-in {
   animation: fade-in 200ms ease-out both;
 }
-
-@keyframes welcome-zoom-in {
-  0% { opacity: 0; transform: scale(0.3); }
-  50% { opacity: 0.9; transform: scale(1.1); }
-  80% { transform: scale(0.97); }
-  100% { opacity: 1; transform: scale(1); }
-}
-
-@keyframes welcome-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
-}
-
-@keyframes welcome-fade-in-up {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@utility animate-welcome-zoom {
-  animation: welcome-zoom-in 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
-}
-
-@utility animate-welcome-float {
-  animation: welcome-float 3.5s ease-in-out infinite;
-}
-
-@utility animate-welcome-text {
-  animation: welcome-fade-in-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
-}
-

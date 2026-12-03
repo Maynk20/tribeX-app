@@ -22,11 +22,18 @@ function getInitialSession(): { session: Session | null; user: User | null } {
 }
 
 export function useAuth() {
-  const [session, setSession] = useState<Session | null>(() => getInitialSession().session);
-  const [user, setUser] = useState<User | null>(() => getInitialSession().user);
-  const [loading, setLoading] = useState(false);
+  // Always match SSR initial state (null + loading: true) to prevent React hydration mismatches,
+  // then synchronously hydrate from localStorage in useEffect (<1ms).
+  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const initial = getInitialSession();
+    setSession(initial.session);
+    setUser(initial.user);
+    setLoading(false);
+
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
       setSession(s);
       setUser(s?.user ?? null);

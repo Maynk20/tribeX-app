@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -44,12 +44,21 @@ import { formatDateSeparator, formatTime, isSameDay } from "@/lib/date-formatter
 import { getSystemDisplayText, isSystemMessage, parseExpenseId } from "@/lib/message-utils";
 import { friendlyError } from "@/lib/friendly-error";
 import { ExpenseCard } from "@/components/expense-card";
-import { SplitExpenseModal } from "@/components/split-expense-modal";
-import { ReportModal } from "@/components/report-modal";
-import { ManageRequestsModal } from "@/components/manage-requests-modal";
-import { RateSquadModal } from "@/components/rate-squad-modal";
 import { MemoryBanner } from "@/components/memory-banner";
-import { PageLoader } from "@/components/ui/loader";
+import { ListSkeleton, PageLoader } from "@/components/ui/loader";
+
+const SplitExpenseModal = lazy(() =>
+  import("@/components/split-expense-modal").then((m) => ({ default: m.SplitExpenseModal })),
+);
+const ReportModal = lazy(() =>
+  import("@/components/report-modal").then((m) => ({ default: m.ReportModal })),
+);
+const ManageRequestsModal = lazy(() =>
+  import("@/components/manage-requests-modal").then((m) => ({ default: m.ManageRequestsModal })),
+);
+const RateSquadModal = lazy(() =>
+  import("@/components/rate-squad-modal").then((m) => ({ default: m.RateSquadModal })),
+);
 
 export const Route = createFileRoute("/chat/$activityId")({
   head: () => ({ meta: [{ title: "Chat · tribeX" }] }),
@@ -337,7 +346,15 @@ function ChatPage() {
     void submitMessageText(trimmed);
   }
 
-  if (!loading && !user) {
+  if (loading) {
+    return (
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 pt-6">
+        <ListSkeleton count={4} variant="row" />
+      </div>
+    );
+  }
+
+  if (!user) {
     return (
       <div className="page-in mx-auto flex w-full max-w-md flex-col items-start gap-4 px-5 pt-10">
         <h1 className="text-2xl font-bold tracking-tight">Sign in to chat</h1>
@@ -736,38 +753,46 @@ function ChatPage() {
           document.body,
         )}
 
-      <SplitExpenseModal
-        activityId={activityId}
-        open={splitOpen}
-        onOpenChange={setSplitOpen}
-        currentUserId={user?.id}
-      />
-      {reportTarget && (
-        <ReportModal
-          open
-          onClose={() => setReportTarget(null)}
-          targetType={reportTarget.type}
-          targetId={reportTarget.id}
-          targetTitle={reportTarget.title}
-        />
-      )}
-      <ManageRequestsModal
-        activityId={activityId}
-        activityTitle={activity?.title}
-        open={manageOpen}
-        onClose={() => {
-          setManageOpen(false);
-          refetchAttendees();
-        }}
-      />
-      <RateSquadModal
-        open={rateOpen}
-        onClose={() => setRateOpen(false)}
-        planId={activityId}
-        planTitle={activity?.title}
-        hostId={activity?.host_id ?? null}
-        viewerId={user?.id ?? null}
-      />
+      <Suspense fallback={null}>
+        {splitOpen && (
+          <SplitExpenseModal
+            activityId={activityId}
+            open
+            onOpenChange={setSplitOpen}
+            currentUserId={user?.id}
+          />
+        )}
+        {reportTarget && (
+          <ReportModal
+            open
+            onClose={() => setReportTarget(null)}
+            targetType={reportTarget.type}
+            targetId={reportTarget.id}
+            targetTitle={reportTarget.title}
+          />
+        )}
+        {manageOpen && (
+          <ManageRequestsModal
+            activityId={activityId}
+            activityTitle={activity?.title}
+            open
+            onClose={() => {
+              setManageOpen(false);
+              refetchAttendees();
+            }}
+          />
+        )}
+        {rateOpen && (
+          <RateSquadModal
+            open
+            onClose={() => setRateOpen(false)}
+            planId={activityId}
+            planTitle={activity?.title}
+            hostId={activity?.host_id ?? null}
+            viewerId={user?.id ?? null}
+          />
+        )}
+      </Suspense>
 
       {showLeaveConfirm &&
         typeof document !== "undefined" &&

@@ -7,7 +7,7 @@ import {
   handleRequestSignUpOtp,
   handleVerifySignInOtp,
   handleVerifySignUpOtp,
-} from "./lib/otp-auth.functions";
+} from "./lib/otp-auth.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -33,7 +33,10 @@ const corsHeaders = {
 async function handleApiOtp(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
 
-  if (request.method === "OPTIONS" && (url.pathname === "/api/otp/request" || url.pathname === "/api/otp/verify")) {
+  if (
+    request.method === "OPTIONS" &&
+    (url.pathname === "/api/otp/request" || url.pathname === "/api/otp/verify")
+  ) {
     return new Response(null, { headers: corsHeaders });
   }
 

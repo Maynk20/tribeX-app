@@ -2,14 +2,24 @@
 // nearby users whose interests match the plan's category. Runs on the
 // Cloudflare Worker so the OneSignal REST key stays server-side.
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const inputSchema = z.object({ activityId: z.string().uuid() });
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseActivityIdInput(input: unknown): { activityId: string } {
+  const activityId =
+    input &&
+    typeof input === "object" &&
+    typeof (input as { activityId?: unknown }).activityId === "string"
+      ? (input as { activityId: string }).activityId
+      : "";
+  if (!UUID_RE.test(activityId)) throw new Error("Invalid activityId");
+  return { activityId };
+}
 
 export const notifyUrgentSpot = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => inputSchema.parse(input))
+  .validator(parseActivityIdInput)
   .handler(async ({ data, context }) => {
     // Only the host of the activity may fan out urgent pushes for it.
     const { data: owner } = await context.supabase

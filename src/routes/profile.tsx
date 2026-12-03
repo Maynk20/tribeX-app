@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Star,
@@ -21,7 +21,6 @@ import {
 import {
   getProfile,
   getUserActivities,
-  getUserStats,
   emojiFor,
   deleteActivity,
   listPendingRequestsForHost,
@@ -29,17 +28,26 @@ import {
   type Activity,
 } from "@/lib/services";
 import { useMutation } from "@tanstack/react-query";
-import { EditPlanModal } from "@/components/edit-plan-modal";
-import { ManageRequestsModal } from "@/components/manage-requests-modal";
-import { RateSquadModal } from "@/components/rate-squad-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useLocation } from "@/hooks/use-location";
 import { friendlyError } from "@/lib/friendly-error";
-import { EmergencySosModal } from "@/components/emergency-sos-modal";
 import { getReliabilityTitle, formatReliabilityLabel } from "@/lib/reliability";
-import { PageLoader } from "@/components/ui/loader";
+import { ListSkeleton } from "@/components/ui/loader";
+
+const EditPlanModal = lazy(() =>
+  import("@/components/edit-plan-modal").then((m) => ({ default: m.EditPlanModal })),
+);
+const ManageRequestsModal = lazy(() =>
+  import("@/components/manage-requests-modal").then((m) => ({ default: m.ManageRequestsModal })),
+);
+const RateSquadModal = lazy(() =>
+  import("@/components/rate-squad-modal").then((m) => ({ default: m.RateSquadModal })),
+);
+const EmergencySosModal = lazy(() =>
+  import("@/components/emergency-sos-modal").then((m) => ({ default: m.EmergencySosModal })),
+);
 
 export const Route = createFileRoute("/profile")({
   head: () => ({
@@ -67,10 +75,11 @@ function Profile() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { clearLocation } = useLocation();
-  const { data: profile, isLoading: isProfileLoading } = useQuery({
+  const { data: profile } = useQuery({
     queryKey: ["profile", user?.id],
     queryFn: () => getProfile(user!.id),
     enabled: !!user,
+    staleTime: 2 * 60 * 1000,
   });
   const { data: acts, isLoading: isActsLoading } = useQuery({
     queryKey: ["user-activities", user?.id],
@@ -80,11 +89,6 @@ function Profile() {
     gcTime: 10 * 60 * 1000,
   });
 
-  useQuery({
-    queryKey: ["user-stats", user?.id],
-    queryFn: () => getUserStats(user!.id),
-    enabled: !!user,
-  });
   const [showSos, setShowSos] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Activity | null>(null);
   const [deletingPlan, setDeletingPlan] = useState<Activity | null>(null);
@@ -93,10 +97,12 @@ function Profile() {
   const [ratingPlan, setRatingPlan] = useState<Activity | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
+  const hostedIds = (acts?.hosted ?? []).map((a) => a.id);
   const { data: hostPending = [] } = useQuery({
-    queryKey: ["pending-requests-host", user?.id],
-    queryFn: () => listPendingRequestsForHost(user!.id),
-    enabled: !!user,
+    queryKey: ["pending-requests-host", user?.id, hostedIds.join(",")],
+    queryFn: () => listPendingRequestsForHost(user!.id, hostedIds),
+    enabled: !!user && !!acts && hostedIds.length > 0,
+    staleTime: 60_000,
   });
   const pendingByActivity = hostPending.reduce<Record<string, number>>((m, r) => {
     m[r.activity_id] = (m[r.activity_id] ?? 0) + 1;
@@ -121,7 +127,15 @@ function Profile() {
     },
   });
 
-  if (!loading && !user) {
+  if (loading) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 pt-6 sm:px-6">
+        <ListSkeleton count={3} variant="row" />
+      </div>
+    );
+  }
+
+  if (!user) {
     return (
       <div className="page-in mx-auto flex w-full max-w-md flex-col items-start gap-4 px-5 pt-10">
         <h1 className="text-2xl font-bold tracking-tight">Your profile</h1>
@@ -136,10 +150,6 @@ function Profile() {
         </button>
       </div>
     );
-  }
-
-  if (isProfileLoading || isActsLoading) {
-    return <PageLoader label="Loading profile" />;
   }
 
   const displayName = profile?.full_name || profile?.username || "You";
@@ -197,14 +207,11 @@ function Profile() {
               if (signingOut) return;
               setSigningOut(true);
               try {
-                const work = (async () => {
-                  await qc.cancelQueries();
-                  qc.clear();
-                  clearLocation();
-                  const { error } = await supabase.auth.signOut();
-                  if (error) throw error;
-                })();
-                await Promise.all([work, new Promise((r) => setTimeout(r, 500))]);
+                await qc.cancelQueries();
+                qc.clear();
+                clearLocation();
+                const { error } = await supabase.auth.signOut();
+                if (error) throw error;
                 toast.success("Signed out");
                 navigate({ to: "/", replace: true });
               } catch (e) {
@@ -323,7 +330,9 @@ function Profile() {
             </button>
           ))}
         </div>
-        {myPlansTab === "joined" ? (
+        {isActsLoading ? (
+          <ListSkeleton count={2} variant="row" />
+        ) : myPlansTab === "joined" ? (
           joinedSorted.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-border bg-card/40 p-6 text-center text-sm text-muted-foreground">
               You haven't joined any plans yet. Discover one on the Explore tab.
@@ -524,29 +533,33 @@ function Profile() {
 
       <p className="pb-6 pt-2 text-center text-[11px] text-muted-foreground/70">tribeX v1.0.0</p>
 
-      <EmergencySosModal open={showSos} onClose={() => setShowSos(false)} />
+      <Suspense fallback={null}>
+        {showSos && <EmergencySosModal open={showSos} onClose={() => setShowSos(false)} />}
 
-      <ManageRequestsModal
-        activityId={manageActivityId}
-        activityTitle={hostedSorted.find((a) => a.id === manageActivityId)?.title}
-        open={manageActivityId !== null}
-        onClose={() => setManageActivityId(null)}
-      />
+        {manageActivityId !== null && (
+          <ManageRequestsModal
+            activityId={manageActivityId}
+            activityTitle={hostedSorted.find((a) => a.id === manageActivityId)?.title}
+            open
+            onClose={() => setManageActivityId(null)}
+          />
+        )}
 
-      <RateSquadModal
-        open={ratingPlan !== null}
-        onClose={() => setRatingPlan(null)}
-        planId={ratingPlan?.id ?? null}
-        planTitle={ratingPlan?.title}
-        hostId={ratingPlan?.host_id ?? null}
-        viewerId={user?.id ?? null}
-      />
+        {ratingPlan !== null && (
+          <RateSquadModal
+            open
+            onClose={() => setRatingPlan(null)}
+            planId={ratingPlan.id}
+            planTitle={ratingPlan.title}
+            hostId={ratingPlan.host_id ?? null}
+            viewerId={user?.id ?? null}
+          />
+        )}
 
-      <EditPlanModal
-        open={!!editingPlan}
-        activity={editingPlan}
-        onClose={() => setEditingPlan(null)}
-      />
+        {!!editingPlan && (
+          <EditPlanModal open activity={editingPlan} onClose={() => setEditingPlan(null)} />
+        )}
+      </Suspense>
 
       {deletingPlan &&
         typeof document !== "undefined" &&

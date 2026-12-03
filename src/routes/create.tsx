@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -24,8 +24,12 @@ import {
   AMENITIES,
   type AmenityKey,
 } from "@/lib/categories";
-import { CoverPickerModal } from "@/components/cover-picker-modal";
 import { ActivityCard } from "@/components/activity-card";
+import { ListSkeleton } from "@/components/ui/loader";
+
+const CoverPickerModal = lazy(() =>
+  import("@/components/cover-picker-modal").then((m) => ({ default: m.CoverPickerModal })),
+);
 import {
   AlignLeft,
   ArrowLeft,
@@ -231,10 +235,12 @@ function Create() {
       let title = "Current Location";
       let full = `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
       try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 3500);
         const res = await fetch(
           `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${coords.latitude}&lon=${coords.longitude}&accept-language=en`,
-          { headers: { Accept: "application/json" } },
-        );
+          { signal: ctrl.signal, headers: { Accept: "application/json" } },
+        ).finally(() => clearTimeout(timer));
         if (res.ok) {
           const data = (await res.json()) as {
             display_name?: string;
@@ -410,7 +416,8 @@ function Create() {
     });
   };
 
-  const previewActivity = useMemo<MaskedActivity<ActivityWithHost>>(() => {
+  const previewActivity = useMemo<MaskedActivity<ActivityWithHost> | null>(() => {
+    if (currentStep !== 2) return null;
     const safeTime = form.time
       ? form.time.length === 5
         ? `${form.time}:00`
@@ -465,6 +472,7 @@ function Create() {
       distanceKm: null,
     };
   }, [
+    currentStep,
     form,
     pinnedPlace,
     imagePreview,
@@ -476,7 +484,15 @@ function Create() {
     viewerProfile,
   ]);
 
-  if (!loading && !user) {
+  if (loading) {
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pt-6 sm:px-6">
+        <ListSkeleton count={3} variant="card" />
+      </div>
+    );
+  }
+
+  if (!user) {
     return (
       <div className="page-in mx-auto flex w-full max-w-md flex-col items-start gap-4 px-5 pt-10">
         <h1 className="text-2xl font-bold tracking-tight">Sign in to host a plan</h1>
@@ -937,28 +953,30 @@ function Create() {
             <p className="mt-0.5 mb-3 text-[11px] text-muted-foreground">
               This is how members nearby will see your plan in the discovery feed.
             </p>
-            <ul className="m-0 list-none p-0">
-              <ActivityCard
-                activity={previewActivity}
-                isPreview
-                onJoin={() => {}}
-                onMessage={() => {}}
-                joining={false}
-                onImage={() => {}}
-                isHost
-                hasRequested={false}
-                viewerIsFemale
-                viewerIsVerified
-                hasProfileGpsLocation
-                myStatus="hosting"
-                pendingCount={0}
-                onManage={() => {}}
-                onToggleUrgent={() => {}}
-                urgentBusy={false}
-                onEdit={() => {}}
-                onDelete={() => {}}
-              />
-            </ul>
+            {previewActivity && (
+              <ul className="m-0 list-none p-0">
+                <ActivityCard
+                  activity={previewActivity}
+                  isPreview
+                  onJoin={() => {}}
+                  onMessage={() => {}}
+                  joining={false}
+                  onImage={() => {}}
+                  isHost
+                  hasRequested={false}
+                  viewerIsFemale
+                  viewerIsVerified
+                  hasProfileGpsLocation
+                  myStatus="hosting"
+                  pendingCount={0}
+                  onManage={() => {}}
+                  onToggleUrgent={() => {}}
+                  urgentBusy={false}
+                  onEdit={() => {}}
+                  onDelete={() => {}}
+                />
+              </ul>
+            )}
           </div>
         </div>
       )}
@@ -1007,23 +1025,27 @@ function Create() {
         </div>
       </footer>
 
-      <CoverPickerModal
-        open={coverModalOpen}
-        onClose={() => setCoverModalOpen(false)}
-        category={form.category}
-        onSelectFile={(file) => {
-          if (imagePreview) URL.revokeObjectURL(imagePreview);
-          setCustomImageUrl(null);
-          setImageFile(file);
-          setImagePreview(URL.createObjectURL(file));
-        }}
-        onSelectUrl={(url) => {
-          if (imagePreview) URL.revokeObjectURL(imagePreview);
-          setImageFile(null);
-          setImagePreview(null);
-          setCustomImageUrl(url);
-        }}
-      />
+      <Suspense fallback={null}>
+        {coverModalOpen && (
+          <CoverPickerModal
+            open
+            onClose={() => setCoverModalOpen(false)}
+            category={form.category}
+            onSelectFile={(file) => {
+              if (imagePreview) URL.revokeObjectURL(imagePreview);
+              setCustomImageUrl(null);
+              setImageFile(file);
+              setImagePreview(URL.createObjectURL(file));
+            }}
+            onSelectUrl={(url) => {
+              if (imagePreview) URL.revokeObjectURL(imagePreview);
+              setImageFile(null);
+              setImagePreview(null);
+              setCustomImageUrl(url);
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }
