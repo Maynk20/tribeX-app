@@ -31,7 +31,10 @@ export function OtpAuthForm({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [notice, setNotice] = useState<null | { kind: "no_account" | "account_exists" | "info"; message: string }>(null);
+  const [notice, setNotice] = useState<null | {
+    kind: "no_account" | "account_exists" | "info";
+    message: string;
+  }>(null);
   const requestSignIn = useServerFn(requestSignInOtp);
   const requestSignUp = useServerFn(requestSignUpOtp);
   const verifySignIn = useServerFn(verifySignInOtp);
@@ -172,16 +175,15 @@ export function OtpAuthForm({
     }
   }
 
-  async function verify(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitCode(otpValue: string) {
     if (busy) return;
-    if (!/^\d{6}$/.test(code)) {
+    if (!/^\d{6}$/.test(otpValue)) {
       toast.error("Enter the 6-digit code sent to your email.");
       return;
     }
     setBusy(true);
     try {
-      const payload = { email: trimmedEmail, code };
+      const payload = { email: trimmedEmail, code: otpValue };
       const { token_hash } =
         mode === "signup"
           ? await verifySignUp({
@@ -204,10 +206,41 @@ export function OtpAuthForm({
     }
   }
 
+  async function verify(e: React.FormEvent) {
+    e.preventDefault();
+    await submitCode(code);
+  }
+
   if (step === "email") {
     return (
-      <div className="mx-auto flex w-full max-w-md flex-col gap-3 antialiased">
-        <div className="mb-1">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-3.5 antialiased">
+        {/* Segmented Pill Switcher matching Flutter AuthScreen */}
+        <div className="flex rounded-full border border-border/60 bg-card p-1">
+          <button
+            type="button"
+            onClick={() => switchMode("signup")}
+            className={`flex-1 rounded-full py-2 text-xs font-semibold transition ${
+              mode === "signup"
+                ? "bg-foreground text-background shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Sign up
+          </button>
+          <button
+            type="button"
+            onClick={() => switchMode("login")}
+            className={`flex-1 rounded-full py-2 text-xs font-semibold transition ${
+              mode === "login"
+                ? "bg-foreground text-background shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Log in
+          </button>
+        </div>
+
+        <div className="mb-0.5">
           <h2 className="text-xl font-bold tracking-tight">
             {mode === "signup" ? "Create your account" : "Welcome back"}
           </h2>
@@ -256,7 +289,14 @@ export function OtpAuthForm({
             <input
               type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24))}
+              onChange={(e) =>
+                setUsername(
+                  e.target.value
+                    .toLowerCase()
+                    .replace(/[^a-z0-9_]/g, "")
+                    .slice(0, 24),
+                )
+              }
               placeholder="Username"
               autoComplete="username"
               maxLength={24}
@@ -315,11 +355,7 @@ export function OtpAuthForm({
           className="flex items-center justify-center gap-2 rounded-2xl bg-primary py-3.5 text-sm font-semibold text-primary-foreground shadow-sm transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-          {busy
-            ? "Sending…"
-            : mode === "signup"
-              ? "Sign Up & Get OTP"
-              : "Log In with OTP"}
+          {busy ? "Sending…" : mode === "signup" ? "Sign Up & Get OTP" : "Log In with OTP"}
         </button>
 
         <p className="text-center text-xs text-muted-foreground">
@@ -370,7 +406,13 @@ export function OtpAuthForm({
         maxLength={6}
         autoFocus
         value={code}
-        onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+        onChange={(e) => {
+          const clean = e.target.value.replace(/\D/g, "").slice(0, 6);
+          setCode(clean);
+          if (clean.length === 6 && !busy) {
+            void submitCode(clean);
+          }
+        }}
         placeholder="6-digit code"
         className="w-full rounded-2xl border border-border/60 bg-card px-4 py-4 text-center text-2xl font-semibold tracking-[0.6em] outline-none focus:border-primary"
       />

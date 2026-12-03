@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { GoogleIcon } from "@/components/google-icon";
 import { friendlyError } from "@/lib/friendly-error";
@@ -30,17 +31,16 @@ function AuthPage() {
     setBusy(true);
     try {
       const { error } = await supabase.auth.signInWithOAuth({
-  provider: "google",
-  options: {
-    redirectTo: `${window.location.origin}`,
-  },
-});
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}`,
+        },
+      });
 
-if (error) {
-  toast.error(error.message ?? "Google sign-in failed");
-  setBusy(false);
-}
-
+      if (error) {
+        toast.error(error.message ?? "Google sign-in failed");
+        setBusy(false);
+      }
     } catch (err) {
       toast.error(friendlyError(err, "Google sign-in failed"));
       setBusy(false);
@@ -48,10 +48,29 @@ if (error) {
   }
 
   return (
-    <div className="page-in flex min-h-[80vh] flex-col justify-center gap-6 px-5 pt-6">
+    <div className="page-in mx-auto flex min-h-[85vh] w-full max-w-md flex-col justify-center gap-6 px-5 pb-10 pt-5">
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => {
+            if (typeof window !== "undefined" && window.history.length > 1) {
+              window.history.back();
+            } else {
+              navigate({ to: "/" });
+            }
+          }}
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-border/60 bg-card text-foreground transition hover:border-primary/60 active:scale-95"
+          aria-label="Close sign in"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
       <header>
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">Get started</p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">
+          Get started
+        </p>
+        <h1 className="mt-1 text-3xl font-extrabold tracking-tight">
           Join <span className="text-primary">tribe</span>X
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">

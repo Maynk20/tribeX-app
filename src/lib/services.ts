@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { CATEGORIES, emojiForCategory } from "@/lib/categories";
 
 export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 export type Activity = Database["public"]["Tables"]["activities"]["Row"];
@@ -8,7 +9,10 @@ export type Message = Database["public"]["Tables"]["messages"]["Row"];
 export type Notification = Database["public"]["Tables"]["notifications"]["Row"];
 
 // Only these fields are safe to expose cross-user (via public.profiles_public view).
-export type PublicProfile = Pick<Profile, "id" | "full_name" | "username" | "avatar_url" | "rating" | "is_verified"> & {
+export type PublicProfile = Pick<
+  Profile,
+  "id" | "full_name" | "username" | "avatar_url" | "rating" | "is_verified"
+> & {
   reliability_score?: number | null;
 };
 export type ActivityWithHost = Activity & {
@@ -45,9 +49,18 @@ async function fetchPublicProfiles(ids: string[]): Promise<Map<string, PublicPro
   if (unique.length === 0) return new Map();
   const map = new Map<string, PublicProfile>();
   try {
-    const { data, error } = await (supabase as unknown as {
-      from: (t: string) => { select: (c: string) => { in: (col: string, v: string[]) => Promise<{ data: PublicProfile[] | null; error: unknown }> } };
-    })
+    const { data, error } = await (
+      supabase as unknown as {
+        from: (t: string) => {
+          select: (c: string) => {
+            in: (
+              col: string,
+              v: string[],
+            ) => Promise<{ data: PublicProfile[] | null; error: unknown }>;
+          };
+        };
+      }
+    )
       .from("profiles_public")
       .select("id, full_name, username, avatar_url, rating, is_verified, reliability_score")
       .in("id", unique);
@@ -67,22 +80,24 @@ async function attachHosts(rows: Activity[]): Promise<ActivityWithHost[]> {
   return rows.map((a) => ({ ...a, host: hosts.get(a.host_id) ?? null }));
 }
 
-export const CATEGORY_EMOJI: Record<string, string> = {
-  Cricket: "🏏",
-  Football: "⚽",
+const LEGACY_CATEGORY_EMOJI: Record<string, string> = {
   Trek: "🥾",
   Music: "🎸",
   Food: "🍜",
   "Board games": "🎲",
   Run: "🏃",
-  Cycling: "🚴",
   Sports: "🏅",
   Outdoors: "🌄",
   Social: "🎉",
 };
 
+export const CATEGORY_EMOJI: Record<string, string> = {
+  ...Object.fromEntries(CATEGORIES.map((c) => [c.key, c.emoji])),
+  ...LEGACY_CATEGORY_EMOJI,
+};
+
 export function emojiFor(cat: string) {
-  return CATEGORY_EMOJI[cat] ?? "✨";
+  return CATEGORY_EMOJI[cat] ?? emojiForCategory(cat);
 }
 
 function cleanPublicProfile(raw: unknown): PublicProfile | null {
@@ -110,7 +125,7 @@ export async function listActivities(): Promise<ActivityWithHost[]> {
       )
       .is("deleted_at", null)
       .order("date_time", { ascending: true })
-      .limit(25);
+      .limit(60);
     if (!error && data) {
       return data.map((r) => ({
         ...r,
@@ -145,12 +160,17 @@ export async function fetchNearbyActivities(
   lng: number,
   radiusKm = 15.0,
   limit = 50,
-  offset = 0
+  offset = 0,
 ): Promise<ActivityWithHost[]> {
   try {
-    const { data, error } = await (supabase as unknown as {
-      rpc: (fn: string, params: Record<string, unknown>) => Promise<{ data: Activity[] | null; error: unknown }>;
-    }).rpc("get_nearby_activities", {
+    const { data, error } = await (
+      supabase as unknown as {
+        rpc: (
+          fn: string,
+          params: Record<string, unknown>,
+        ) => Promise<{ data: Activity[] | null; error: unknown }>;
+      }
+    ).rpc("get_nearby_activities", {
       user_lat: lat,
       user_lng: lng,
       radius_km: radiusKm,
@@ -165,9 +185,14 @@ export async function fetchNearbyActivities(
   }
 
   try {
-    const { data, error } = await (supabase as unknown as {
-      rpc: (fn: string, params: Record<string, unknown>) => Promise<{ data: Activity[] | null; error: unknown }>;
-    }).rpc("get_nearby_activities", {
+    const { data, error } = await (
+      supabase as unknown as {
+        rpc: (
+          fn: string,
+          params: Record<string, unknown>,
+        ) => Promise<{ data: Activity[] | null; error: unknown }>;
+      }
+    ).rpc("get_nearby_activities", {
       user_lat: lat,
       user_lng: lng,
       radius_km: radiusKm,
@@ -219,9 +244,14 @@ export async function createActivity(input: NewActivity) {
 // a value when the caller is the host or an accepted attendee — otherwise
 // it returns null. Safe to call for any signed-in user.
 export async function getMeetingLink(activityId: string): Promise<string | null> {
-  const { data, error } = await (supabase as unknown as {
-    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: string | null; error: unknown }>;
-  }).rpc("get_meeting_link", { _activity_id: activityId });
+  const { data, error } = await (
+    supabase as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => Promise<{ data: string | null; error: unknown }>;
+    }
+  ).rpc("get_meeting_link", { _activity_id: activityId });
   if (error) throw error;
   return data ?? null;
 }
@@ -317,17 +347,20 @@ export async function requestToJoin(activityId: string) {
   const { data: userData } = await supabase.auth.getUser();
   const uid = userData.user?.id;
   if (!uid) throw new Error("Sign in to request to join");
-  const profile = await getProfile(uid);
-  if (!profile?.city || profile.latitude == null || profile.longitude == null) {
-    throw new Error("Add your GPS profile location before requesting to join.");
-  }
-  // Guard against re-joining: host or existing request.
+  // Guard against re-joining, host, blocked, and GPS only for in-person plans (matches Flutter + RLS).
   const { data: act } = await supabase
     .from("activities")
-    .select("host_id")
+    .select("host_id, is_online")
     .eq("id", activityId)
     .maybeSingle();
   if (act?.host_id === uid) throw new Error("You're the host of this plan.");
+  const profile = await getProfile(uid);
+  if (
+    !act?.is_online &&
+    (!profile?.city || profile.latitude == null || profile.longitude == null)
+  ) {
+    throw new Error("Add your GPS profile location before requesting to join.");
+  }
   if (act?.host_id) {
     const blocked = await isUserBlocked(uid, act.host_id);
     if (blocked) throw new Error("You cannot interact with this host.");
@@ -351,8 +384,13 @@ export async function requestToJoin(activityId: string) {
     const code = (error as { code?: string }).code;
     console.error("[requestToJoin] supabase error", { code, error });
     if (code === "23505") throw new Error("You've already requested to join this plan!");
-    if (code === "42501" || /row-level security/i.test((error as { message?: string }).message ?? "")) {
-      throw new Error("Add your GPS profile location first, or this plan has safety restrictions you don't meet.");
+    if (
+      code === "42501" ||
+      /row-level security/i.test((error as { message?: string }).message ?? "")
+    ) {
+      throw new Error(
+        "Add your GPS profile location first, or this plan has safety restrictions you don't meet.",
+      );
     }
     throw error;
   }
@@ -397,7 +435,10 @@ export async function listPendingRequestsForHost(hostId: string): Promise<JoinRe
 // Non-approved viewers see an approximate area (~1 km jitter) and a
 // coarse address so exact meeting points stay private until the host
 // accepts the join request.
-export function hasSafetyShield(a: { women_only?: boolean | null; verified_only?: boolean | null }): boolean {
+export function hasSafetyShield(a: {
+  women_only?: boolean | null;
+  verified_only?: boolean | null;
+}): boolean {
   return !!(a.women_only || a.verified_only);
 }
 
@@ -413,23 +454,42 @@ function seededJitter(seed: string): { dLat: number; dLon: number } {
   return { dLat: r1 * 0.009, dLon: r2 * 0.009 };
 }
 
-export type MaskedActivity<T extends { id: string; location: string; latitude: number | null; longitude: number | null; women_only?: boolean | null; verified_only?: boolean | null; host_id?: string }> = T & {
+export type MaskedActivity<
+  T extends {
+    id: string;
+    location: string;
+    latitude: number | null;
+    longitude: number | null;
+    women_only?: boolean | null;
+    verified_only?: boolean | null;
+    host_id?: string;
+  },
+> = T & {
   is_masked: boolean;
 };
 
 // Applies Safety Shield masking to one activity given the viewer + their accepted-request set.
-export function maskActivityForViewer<T extends { id: string; location: string; latitude: number | null; longitude: number | null; women_only?: boolean | null; verified_only?: boolean | null; host_id?: string }>(
-  a: T,
-  viewerId: string | null,
-  acceptedActivityIds: Set<string>,
-): MaskedActivity<T> {
+export function maskActivityForViewer<
+  T extends {
+    id: string;
+    location: string;
+    latitude: number | null;
+    longitude: number | null;
+    women_only?: boolean | null;
+    verified_only?: boolean | null;
+    host_id?: string;
+  },
+>(a: T, viewerId: string | null, acceptedActivityIds: Set<string>): MaskedActivity<T> {
   const approved = !!viewerId && (a.host_id === viewerId || acceptedActivityIds.has(a.id));
   if (!hasSafetyShield(a) || approved) {
     return { ...a, is_masked: false };
   }
   const { dLat, dLon } = seededJitter(a.id);
   // Coarse label: keep everything after the first comma (area, city).
-  const parts = a.location.split(",").map((s) => s.trim()).filter(Boolean);
+  const parts = a.location
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   const coarse = parts.length > 1 ? `Near ${parts.slice(-2).join(", ")}` : `Near ${a.location}`;
   return {
     ...a,
@@ -440,7 +500,9 @@ export function maskActivityForViewer<T extends { id: string; location: string; 
   };
 }
 
-export async function listPendingRequestsForActivity(activityId: string): Promise<JoinRequestWithUser[]> {
+export async function listPendingRequestsForActivity(
+  activityId: string,
+): Promise<JoinRequestWithUser[]> {
   const { data, error } = await supabase
     .from("join_requests")
     .select("*")
@@ -455,43 +517,50 @@ export async function listPendingRequestsForActivity(activityId: string): Promis
 
 export async function listActivityJoinProfiles(activityId: string): Promise<HostJoinProfile[]> {
   try {
-    const { data, error } = await (supabase as unknown as {
-      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: HostJoinProfile[] | null; error: unknown }>;
-    }).rpc("list_activity_join_profiles", { _activity_id: activityId });
+    const { data, error } = await (
+      supabase as unknown as {
+        rpc: (
+          fn: string,
+          args: Record<string, unknown>,
+        ) => Promise<{ data: HostJoinProfile[] | null; error: unknown }>;
+      }
+    ).rpc("list_activity_join_profiles", { _activity_id: activityId });
     if (!error && data) return data;
   } catch (err) {
     console.warn("[listActivityJoinProfiles] RPC failed, falling back to direct table query:", err);
   }
 
   // Fallback: direct table query filtering status in ('pending', 'accepted')
-  const { data: rows, error: directErr } = await (supabase as any)
+  const { data: rows, error: directErr } = await supabase
     .from("join_requests")
-    .select("id, activity_id, user_id, status, checked_in_at, no_show, created_at, profiles_public(*)")
+    .select("id, activity_id, user_id, status, checked_in_at, no_show, created_at")
     .eq("activity_id", activityId)
     .in("status", ["pending", "accepted"])
     .order("created_at", { ascending: true });
 
   if (directErr) throw directErr;
-  return (rows ?? []).map((r: any) => {
-    const prof = r.profiles_public ?? {};
+  const reqRows = (rows ?? []) as JoinRequest[];
+  const profilesMap = await fetchPublicProfiles(reqRows.map((r) => r.user_id));
+  return reqRows.map((r) => {
+    const prof = profilesMap.get(r.user_id);
     return {
       join_request_id: r.id,
       activity_id: r.activity_id,
       user_id: r.user_id,
       status: r.status,
       checked_in_at: r.checked_in_at,
-      no_show: r.no_show,
+      no_show: Boolean(r.no_show),
       requested_at: r.created_at,
-      full_name: prof.full_name ?? null,
-      username: prof.username ?? null,
-      avatar_url: prof.avatar_url ?? null,
-      rating: prof.rating ?? 5,
-      reliability_score: prof.reliability_score ?? 100,
-      is_verified: prof.is_verified ?? false,
-      city: prof.city ?? null,
-      latitude: prof.latitude ?? null,
-      longitude: prof.longitude ?? null,
-      total_reviews: prof.total_reviews ?? 0,
+      full_name: prof?.full_name ?? null,
+      username: prof?.username ?? null,
+      avatar_url: prof?.avatar_url ?? null,
+      rating: prof?.rating ?? 5,
+      reliability_score: prof?.reliability_score ?? 100,
+      is_verified: prof?.is_verified ?? false,
+      city: null,
+      latitude: null,
+      longitude: null,
+      total_reviews: 0,
     };
   });
 }
@@ -500,9 +569,14 @@ export async function respondToJoinRequest(requestId: string, status: "accepted"
   if (status === "accepted") {
     // Atomic path: locks the activity row, checks slots_left, updates status
     // and (via trigger) decrements slots_left in one transaction.
-    const { data, error } = await (supabase as unknown as {
-      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: JoinRequest | null; error: unknown }>;
-    }).rpc("accept_join_request", { _req_id: requestId });
+    const { data, error } = await (
+      supabase as unknown as {
+        rpc: (
+          fn: string,
+          args: Record<string, unknown>,
+        ) => Promise<{ data: JoinRequest | null; error: unknown }>;
+      }
+    ).rpc("accept_join_request", { _req_id: requestId });
     if (error) throw error;
     return data as JoinRequest;
   }
@@ -524,9 +598,14 @@ export async function removeJoinRequest(
   // 1. Try remove_join_request RPC if requestId is provided
   if (requestId && requestId.trim().length > 0) {
     try {
-      const { data, error } = await (supabase as unknown as {
-        rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: JoinRequest | null; error: unknown }>;
-      }).rpc("remove_join_request", { _req_id: requestId.trim() });
+      const { data, error } = await (
+        supabase as unknown as {
+          rpc: (
+            fn: string,
+            args: Record<string, unknown>,
+          ) => Promise<{ data: JoinRequest | null; error: unknown }>;
+        }
+      ).rpc("remove_join_request", { _req_id: requestId.trim() });
       if (!error && data) return data as JoinRequest;
     } catch (err) {
       console.warn("[removeJoinRequest] RPC failed, falling back to direct table update:", err);
@@ -570,9 +649,11 @@ export async function removeJoinRequest(
 
 export async function removeUserFromActivity(activityId: string, userId: string): Promise<void> {
   try {
-    const { error } = await (supabase as unknown as {
-      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: unknown }>;
-    }).rpc("remove_user_from_activity", { _activity_id: activityId, _user_id: userId });
+    const { error } = await (
+      supabase as unknown as {
+        rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: unknown }>;
+      }
+    ).rpc("remove_user_from_activity", { _activity_id: activityId, _user_id: userId });
     if (!error) return;
   } catch (err) {
     console.warn("[removeUserFromActivity] RPC failed, falling back to direct table update:", err);
@@ -628,7 +709,11 @@ export async function markNotificationRead(id: string) {
 
 // ---------- Profile ----------
 export async function getProfile(userId: string): Promise<Profile | null> {
-  const { data, error } = await supabase.from("profiles").select("*").eq("id", userId).maybeSingle();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", userId)
+    .maybeSingle();
   if (error) throw error;
   return data;
 }
@@ -710,18 +795,31 @@ export async function saveVerifiedProfileLocation(userId: string): Promise<Profi
     // Nominatim response — we still have the coordinate fallback.
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 3000);
-    const res = await fetch(url, { headers: { Accept: "application/json" }, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: ctrl.signal,
+    }).finally(() => clearTimeout(timer));
     if (res.ok) {
-      const data = (await res.json()) as { display_name?: string; address?: Record<string, string> };
+      const data = (await res.json()) as {
+        display_name?: string;
+        address?: Record<string, string>;
+      };
       const a = data.address ?? {};
       const locality = a.suburb || a.neighbourhood || a.village || a.hamlet || a.town || a.city;
       const cityName = a.city || a.town || a.village || a.county || a.state;
-      city = locality && cityName && locality !== cityName ? `${locality}, ${cityName}` : (locality || cityName || data.display_name || city);
+      city =
+        locality && cityName && locality !== cityName
+          ? `${locality}, ${cityName}`
+          : locality || cityName || data.display_name || city;
     }
   } catch {
     // Keep coordinate fallback when reverse geocoding fails.
   }
-  return updateProfile(userId, { city, latitude: coords.latitude, longitude: coords.longitude } as Parameters<typeof updateProfile>[1]);
+  return updateProfile(userId, {
+    city,
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+  } as Parameters<typeof updateProfile>[1]);
 }
 
 export async function getUserStats(userId: string) {
@@ -741,13 +839,18 @@ export async function getUserActivities(userId: string) {
   try {
     const { data: hosted, error: e1 } = await supabase
       .from("activities")
-      .select("*, host:profiles!activities_host_id_fkey(id, full_name, username, avatar_url, rating, is_verified, reliability_score)")
+      .select(
+        "*, host:profiles!activities_host_id_fkey(id, full_name, username, avatar_url, rating, is_verified, reliability_score)",
+      )
       .eq("host_id", userId)
       .is("deleted_at", null)
       .order("date_time", { ascending: false })
       .limit(25);
     if (!e1 && hosted) {
-      hostedData = hosted.map((a) => ({ ...a, host: cleanPublicProfile(a.host) })) as ActivityWithHost[];
+      hostedData = hosted.map((a) => ({
+        ...a,
+        host: cleanPublicProfile(a.host),
+      })) as ActivityWithHost[];
     } else {
       throw e1 || new Error("Failed hosted query");
     }
@@ -763,11 +866,17 @@ export async function getUserActivities(userId: string) {
     hostedData = await attachHosts((plainHosted ?? []) as Activity[]);
   }
 
-  let joinedResData: { status: string; checked_in_at: string | null; activity: ActivityWithHost | null }[] = [];
+  let joinedResData: {
+    status: string;
+    checked_in_at: string | null;
+    activity: ActivityWithHost | null;
+  }[] = [];
   try {
     const { data: joined, error: e2 } = await supabase
       .from("join_requests")
-      .select("status, checked_in_at, activity:activities(*, host:profiles!activities_host_id_fkey(id, full_name, username, avatar_url, rating, is_verified, reliability_score))")
+      .select(
+        "status, checked_in_at, activity:activities(*, host:profiles!activities_host_id_fkey(id, full_name, username, avatar_url, rating, is_verified, reliability_score))",
+      )
       .eq("user_id", userId)
       .eq("status", "accepted")
       .limit(25);
@@ -777,7 +886,9 @@ export async function getUserActivities(userId: string) {
         return {
           status: r.status,
           checked_in_at: r.checked_in_at,
-          activity: act ? ({ ...act, host: cleanPublicProfile(act.host) } as ActivityWithHost) : null,
+          activity: act
+            ? ({ ...act, host: cleanPublicProfile(act.host) } as ActivityWithHost)
+            : null,
         };
       });
     } else {
@@ -793,7 +904,7 @@ export async function getUserActivities(userId: string) {
         .eq("status", "accepted")
         .limit(25);
       if (plainJoined) {
-        const acts = (plainJoined.map((r) => r.activity).filter(Boolean) as unknown) as Activity[];
+        const acts = plainJoined.map((r) => r.activity).filter(Boolean) as unknown as Activity[];
         const attached = await attachHosts(acts);
         const actMap = new Map(attached.map((a) => [a.id, a]));
         joinedResData = plainJoined.map((r) => {
@@ -831,26 +942,79 @@ export async function getUserActivities(userId: string) {
 }
 
 // ---------- Chats (activities the user is host of or accepted into) ----------
-export async function listUserChats(userId: string): Promise<Activity[]> {
+export type MessageWithSender = Message & { sender?: PublicProfile | null };
+
+export type UserChatSummary = ActivityWithHost & {
+  lastMessage: MessageWithSender | null;
+};
+
+export async function listUserChats(userId: string): Promise<ActivityWithHost[]> {
   const { hosted, joined } = await getUserActivities(userId);
-  const map = new Map<string, Activity>();
+  const map = new Map<string, ActivityWithHost>();
   [...hosted, ...joined].forEach((a) => map.set(a.id, a));
   return Array.from(map.values())
     .sort((a, b) => (a.date_time < b.date_time ? 1 : -1))
-    .slice(0, 25);
+    .slice(0, 30);
 }
 
-export type MessageWithSender = Message & { sender?: PublicProfile | null };
+/** Fetches user squad chats enriched with latest message preview and Flutter-parity sorting. */
+export async function listUserChatsWithPreview(userId: string): Promise<UserChatSummary[]> {
+  const chats = await listUserChats(userId);
+  if (chats.length === 0) return [];
 
-export async function listMessages(activityId: string): Promise<MessageWithSender[]> {
-  const { data, error } = await supabase
+  const ids = chats.map((c) => c.id);
+  const { data: recentRows } = await supabase
+    .from("messages")
+    .select("*")
+    .in("activity_id", ids)
+    .order("created_at", { ascending: false })
+    .limit(Math.max(80, ids.length * 4));
+
+  const latestByActivity = new Map<string, Message>();
+  for (const row of (recentRows ?? []) as Message[]) {
+    if (!latestByActivity.has(row.activity_id)) {
+      latestByActivity.set(row.activity_id, row);
+    }
+  }
+
+  const senderIds = Array.from(
+    new Set(Array.from(latestByActivity.values()).map((m) => m.sender_id)),
+  );
+  const profilesMap = await fetchPublicProfiles(senderIds);
+
+  const enriched: UserChatSummary[] = chats.map((chat) => {
+    const raw = latestByActivity.get(chat.id);
+    const lastMessage: MessageWithSender | null = raw
+      ? { ...raw, sender: profilesMap.get(raw.sender_id) ?? null }
+      : null;
+    return { ...chat, lastMessage };
+  });
+
+  enriched.sort((a, b) => {
+    const aTime = new Date(a.lastMessage?.created_at ?? a.date_time).getTime();
+    const bTime = new Date(b.lastMessage?.created_at ?? b.date_time).getTime();
+    return bTime - aTime;
+  });
+  return enriched;
+}
+
+export async function listMessages(
+  activityId: string,
+  opts?: { limit?: number; before?: string },
+): Promise<MessageWithSender[]> {
+  const limit = opts?.limit ?? 40;
+  let query = supabase
     .from("messages")
     .select("*")
     .eq("activity_id", activityId)
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(limit);
+  if (opts?.before) {
+    query = query.lt("created_at", opts.before);
+  }
+  const { data, error } = await query;
   if (error) throw error;
-  // Return oldest→newest for chat rendering.
+  // Return oldest->newest for chat rendering.
   const rows = (data ?? []).slice().reverse();
   const senderIds = Array.from(new Set(rows.map((m) => m.sender_id)));
   const profilesMap = await fetchPublicProfiles(senderIds);
@@ -921,7 +1085,10 @@ export async function listExpenses(activityId: string): Promise<ExpenseWithShare
   const { data: shareRows, error: sErr } = await supabase
     .from("expense_shares")
     .select("*")
-    .in("expense_id", expenses.map((e) => e.id));
+    .in(
+      "expense_id",
+      expenses.map((e) => e.id),
+    );
   if (sErr) throw sErr;
   const shares = (shareRows ?? []) as ExpenseShare[];
   const profileMap = await fetchPublicProfiles(shares.map((s) => s.user_id));
@@ -936,15 +1103,23 @@ export async function listExpenses(activityId: string): Promise<ExpenseWithShare
 
 export async function getExpense(expenseId: string): Promise<ExpenseWithShares | null> {
   const { data: e, error } = await supabase
-    .from("expenses").select("*").eq("id", expenseId).maybeSingle();
+    .from("expenses")
+    .select("*")
+    .eq("id", expenseId)
+    .maybeSingle();
   if (error) throw error;
   if (!e) return null;
   const { data: shareRows, error: sErr } = await supabase
-    .from("expense_shares").select("*").eq("expense_id", expenseId);
+    .from("expense_shares")
+    .select("*")
+    .eq("expense_id", expenseId);
   if (sErr) throw sErr;
   const shares = (shareRows ?? []) as ExpenseShare[];
   const profileMap = await fetchPublicProfiles(shares.map((s) => s.user_id));
-  return { ...(e as Expense), shares: shares.map((s) => ({ ...s, user: profileMap.get(s.user_id) ?? null })) };
+  return {
+    ...(e as Expense),
+    shares: shares.map((s) => ({ ...s, user: profileMap.get(s.user_id) ?? null })),
+  };
 }
 
 export async function createExpense(input: {
@@ -1039,8 +1214,16 @@ export function getCurrentCoords(): Promise<GeolocationCoordinates> {
     // back to a longer window before surfacing a timeout error. Mobile GPS
     // cold-starts can easily exceed 8s, so a single short attempt was showing
     // "timeout expired" for users on the edit-profile flow.
-    const opts1: PositionOptions = { enableHighAccuracy: false, timeout: 12000, maximumAge: 10 * 60 * 1000 };
-    const opts2: PositionOptions = { enableHighAccuracy: false, timeout: 20000, maximumAge: Infinity };
+    const opts1: PositionOptions = {
+      enableHighAccuracy: false,
+      timeout: 12000,
+      maximumAge: 10 * 60 * 1000,
+    };
+    const opts2: PositionOptions = {
+      enableHighAccuracy: false,
+      timeout: 20000,
+      maximumAge: Infinity,
+    };
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve(pos.coords),
       () => {
@@ -1048,9 +1231,16 @@ export function getCurrentCoords(): Promise<GeolocationCoordinates> {
           (pos) => resolve(pos.coords),
           (err) => {
             const code = (err as GeolocationPositionError).code;
-            if (code === 1) reject(new Error("Location permission denied. Enable it in your browser settings."));
-            else if (code === 2) reject(new Error("Location unavailable. Check that GPS is on and try again."));
-            else reject(new Error("Getting your location is taking too long. Move near a window or try again."));
+            if (code === 1)
+              reject(new Error("Location permission denied. Enable it in your browser settings."));
+            else if (code === 2)
+              reject(new Error("Location unavailable. Check that GPS is on and try again."));
+            else
+              reject(
+                new Error(
+                  "Getting your location is taking too long. Move near a window or try again.",
+                ),
+              );
           },
           opts2,
         );
@@ -1065,9 +1255,14 @@ export type CheckInResult = { status: "checked_in" | "already" | "too_far"; dist
 // Calls the check_in_activity RPC and returns a single result row.
 export async function checkInActivity(activityId: string): Promise<CheckInResult> {
   const coords = await getCurrentCoords();
-  const { data, error } = await (supabase as unknown as {
-    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: CheckInResult[] | null; error: unknown }>;
-  }).rpc("check_in_activity", {
+  const { data, error } = await (
+    supabase as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => Promise<{ data: CheckInResult[] | null; error: unknown }>;
+    }
+  ).rpc("check_in_activity", {
     _activity_id: activityId,
     _lat: coords.latitude,
     _lon: coords.longitude,
@@ -1079,9 +1274,14 @@ export async function checkInActivity(activityId: string): Promise<CheckInResult
 }
 
 export async function markNoShow(requestId: string): Promise<JoinRequest> {
-  const { data, error } = await (supabase as unknown as {
-    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: JoinRequest | null; error: unknown }>;
-  }).rpc("mark_no_show", { _req_id: requestId });
+  const { data, error } = await (
+    supabase as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => Promise<{ data: JoinRequest | null; error: unknown }>;
+    }
+  ).rpc("mark_no_show", { _req_id: requestId });
   if (error) throw error;
   return data as JoinRequest;
 }
@@ -1144,7 +1344,12 @@ export async function uploadEventMemory(
   };
   const { data, error } = await client
     .from("event_memories")
-    .insert({ activity_id: activityId, user_id: userId, image_url: signed.signedUrl, caption: caption?.trim() || null })
+    .insert({
+      activity_id: activityId,
+      user_id: userId,
+      image_url: signed.signedUrl,
+      caption: caption?.trim() || null,
+    })
     .select()
     .single();
   if (error) throw error;
@@ -1155,8 +1360,14 @@ export async function listEventMemories(activityId: string): Promise<EventMemory
   const client = supabase as unknown as {
     from: (t: string) => {
       select: (c: string) => {
-        eq: (col: string, val: string) => {
-          order: (c: string, opts: { ascending: boolean }) => {
+        eq: (
+          col: string,
+          val: string,
+        ) => {
+          order: (
+            c: string,
+            opts: { ascending: boolean },
+          ) => {
             limit: (n: number) => Promise<{ data: EventMemory[] | null; error: unknown }>;
           };
         };
@@ -1187,10 +1398,12 @@ export type Rating = {
 };
 
 export const RATING_BADGES: { key: string; label: string; emoji: string }[] = [
-  { key: "punctual", label: "Punctual", emoji: "⏱️" },
-  { key: "friendly", label: "Friendly & Respectful", emoji: "😊" },
-  { key: "team_player", label: "Great Team Player", emoji: "🤝" },
-  { key: "reliable", label: "Highly Reliable", emoji: "⭐" },
+  { key: "punctual", label: "Punctual", emoji: "⏰" },
+  { key: "team_player", label: "Team Player", emoji: "🤝" },
+  { key: "great_energy", label: "Great Energy", emoji: "⚡" },
+  { key: "skilled", label: "Super Skilled", emoji: "🎯" },
+  { key: "great_host", label: "Great Host", emoji: "👑" },
+  { key: "friendly", label: "Friendly & Warm", emoji: "😊" },
 ];
 
 // True when an event is considered wrapped up. We use a 3h buffer after the
@@ -1217,7 +1430,10 @@ export async function listMyRatingsForPlan(planId: string, reviewerId: string): 
   const client = supabase as unknown as {
     from: (t: string) => {
       select: (c: string) => {
-        eq: (col: string, v: string) => {
+        eq: (
+          col: string,
+          v: string,
+        ) => {
           eq: (col: string, v: string) => Promise<{ data: Rating[] | null; error: unknown }>;
         };
       };
@@ -1249,9 +1465,14 @@ export async function upsertRating(input: {
 
   // 1. Try atomic submit_squad_rating RPC
   try {
-    const { data: rpcData, error: rpcErr } = await (supabase as unknown as {
-      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Rating | null; error: unknown }>;
-    }).rpc("submit_squad_rating", {
+    const { data: rpcData, error: rpcErr } = await (
+      supabase as unknown as {
+        rpc: (
+          fn: string,
+          args: Record<string, unknown>,
+        ) => Promise<{ data: Rating | null; error: unknown }>;
+      }
+    ).rpc("submit_squad_rating", {
       _plan_id: input.plan_id,
       _reviewee_id: input.reviewee_id,
       _rating: input.rating,
@@ -1266,7 +1487,10 @@ export async function upsertRating(input: {
   // 2. Direct table upsert fallback
   const client = supabase as unknown as {
     from: (t: string) => {
-      upsert: (r: Record<string, unknown>, opts: { onConflict: string }) => {
+      upsert: (
+        r: Record<string, unknown>,
+        opts: { onConflict: string },
+      ) => {
         select: () => { single: () => Promise<{ data: Rating | null; error: unknown }> };
       };
     };
@@ -1297,12 +1521,25 @@ export async function listRateableParticipants(
   viewerId: string,
 ): Promise<PublicProfile[]> {
   try {
-    const { data: squad, error } = await (supabase as unknown as {
-      rpc: (fn: string, args: Record<string, unknown>) => Promise<{
-        data: { user_id: string; full_name: string; username: string; avatar_url: string; is_host: boolean }[] | null;
-        error: unknown;
-      }>;
-    }).rpc("get_squad_members", { _activity_id: planId });
+    const { data: squad, error } = await (
+      supabase as unknown as {
+        rpc: (
+          fn: string,
+          args: Record<string, unknown>,
+        ) => Promise<{
+          data:
+            | {
+                user_id: string;
+                full_name: string;
+                username: string;
+                avatar_url: string;
+                is_host: boolean;
+              }[]
+            | null;
+          error: unknown;
+        }>;
+      }
+    ).rpc("get_squad_members", { _activity_id: planId });
     if (!error && squad && squad.length > 0) {
       const ids = squad.map((s) => s.user_id).filter((id) => id !== viewerId);
       const map = await fetchPublicProfiles(ids);
@@ -1331,17 +1568,17 @@ export async function blockUser(targetId: string): Promise<void> {
   if (uid === targetId) throw new Error("You cannot block yourself");
 
   try {
-    const { error } = await (supabase as unknown as {
-      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: unknown }>;
-    }).rpc("block_user", { _target_id: targetId });
+    const { error } = await (
+      supabase as unknown as {
+        rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: unknown }>;
+      }
+    ).rpc("block_user", { _target_id: targetId });
     if (!error) return;
   } catch {
     // Fallback if RPC not available
   }
 
-  const { error } = await supabase
-    .from("blocks")
-    .insert({ blocker_id: uid, blocked_id: targetId });
+  const { error } = await supabase.from("blocks").insert({ blocker_id: uid, blocked_id: targetId });
   if (error && (error as { code?: string }).code !== "23505") throw error;
 
   try {
@@ -1366,9 +1603,11 @@ export async function unblockUser(targetId: string): Promise<void> {
   if (!uid) throw new Error("Sign in to unblock users");
 
   try {
-    const { error } = await (supabase as unknown as {
-      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: unknown }>;
-    }).rpc("unblock_user", { _target_id: targetId });
+    const { error } = await (
+      supabase as unknown as {
+        rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: unknown }>;
+      }
+    ).rpc("unblock_user", { _target_id: targetId });
     if (!error) return;
   } catch {
     // Fallback
@@ -1400,9 +1639,11 @@ export async function getBlockedIds(userId: string): Promise<Set<string>> {
 export async function listBlockedUsers(userId: string): Promise<PublicProfile[]> {
   if (!userId) return [];
   try {
-    const { data, error } = await (supabase as unknown as {
-      rpc: (fn: string) => Promise<{ data: PublicProfile[] | null; error: unknown }>;
-    }).rpc("list_blocked_users");
+    const { data, error } = await (
+      supabase as unknown as {
+        rpc: (fn: string) => Promise<{ data: PublicProfile[] | null; error: unknown }>;
+      }
+    ).rpc("list_blocked_users");
     if (!error && data) return data;
   } catch {
     // Fallback
@@ -1424,7 +1665,9 @@ export async function isUserBlocked(userA: string, userB: string): Promise<boole
   const { data, error } = await supabase
     .from("blocks")
     .select("id")
-    .or(`and(blocker_id.eq.${userA},blocked_id.eq.${userB}),and(blocker_id.eq.${userB},blocked_id.eq.${userA})`)
+    .or(
+      `and(blocker_id.eq.${userA},blocked_id.eq.${userB}),and(blocker_id.eq.${userB},blocked_id.eq.${userA})`,
+    )
     .limit(1);
   if (error) return false;
   return (data ?? []).length > 0;
@@ -1432,12 +1675,7 @@ export async function isUserBlocked(userA: string, userB: string): Promise<boole
 
 // ---------- Reporting (Safety & Moderation) ----------
 export type ReportReason =
-  | "harassment"
-  | "unsafe_behavior"
-  | "fake_profile"
-  | "inappropriate_content"
-  | "spam"
-  | "other";
+  "harassment" | "unsafe_behavior" | "fake_profile" | "inappropriate_content" | "spam" | "other";
 
 export async function submitReport(input: {
   targetType: "user" | "activity" | "chat_message";
@@ -1449,11 +1687,13 @@ export async function submitReport(input: {
   const uid = userData.user?.id;
   if (!uid) throw new Error("Sign in to submit a report");
   try {
-    const { error } = await (supabase as unknown as {
-      from: (t: string) => {
-        insert: (r: Record<string, unknown>) => Promise<{ error: unknown }>;
-      };
-    })
+    const { error } = await (
+      supabase as unknown as {
+        from: (t: string) => {
+          insert: (r: Record<string, unknown>) => Promise<{ error: unknown }>;
+        };
+      }
+    )
       .from("reports")
       .insert({
         reporter_id: uid,

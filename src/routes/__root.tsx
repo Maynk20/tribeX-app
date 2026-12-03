@@ -20,6 +20,7 @@ import { useAuth } from "../hooks/use-auth";
 import { getProfile, saveVerifiedProfileLocation } from "../lib/services";
 import { initOneSignal } from "../lib/onesignal";
 import { WelcomeSplash } from "../components/welcome-splash";
+import { ThemeProvider } from "../lib/theme";
 
 function NotFoundComponent() {
   return (
@@ -112,7 +113,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800;900&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap",
       },
     ],
   }),
@@ -122,13 +123,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("tribex:theme")||"system";var d=t==="dark"||(t==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
+
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body>
+      <body className="font-brand">
         {children}
         <Scripts />
       </body>
@@ -141,7 +145,9 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AppShell />
+      <ThemeProvider>
+        <AppShell />
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }
@@ -225,7 +231,7 @@ function AppShell() {
     pathname.startsWith("/profile/settings");
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col bg-background text-foreground">
+    <div className="flex min-h-screen w-full flex-col bg-background text-foreground">
       {showSplash && <WelcomeSplash profile={profile} onComplete={handleSplashComplete} />}
       <GlobalProgressBar />
       <main className={hideChrome ? "flex-1" : "flex-1 pb-24"}>

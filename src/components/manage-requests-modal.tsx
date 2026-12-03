@@ -1,7 +1,17 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
-import { BadgeCheck, Check, MapPin, Navigation, Star, Trash2, UserX, X, ShieldAlert } from "lucide-react";
+import {
+  BadgeCheck,
+  Check,
+  MapPin,
+  Navigation,
+  Star,
+  Trash2,
+  UserX,
+  X,
+  ShieldAlert,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   listActivityJoinProfiles,
@@ -69,7 +79,9 @@ export function ManageRequestsModal({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold tracking-tight">Manage joiners</h2>
-                {activityTitle && <p className="mt-0.5 text-xs text-muted-foreground">{activityTitle}</p>}
+                {activityTitle && (
+                  <p className="mt-0.5 text-xs text-muted-foreground">{activityTitle}</p>
+                )}
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   {pendingCount} pending · {acceptedCount} joined
                 </p>
@@ -86,23 +98,32 @@ export function ManageRequestsModal({
             <div className="mt-4 max-h-[64vh] overflow-y-auto">
               {isLoading ? (
                 <div className="flex flex-col gap-2">
-                  {[0, 1, 2].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl bg-secondary" />)}
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="h-28 animate-pulse rounded-2xl bg-muted" />
+                  ))}
                 </div>
               ) : people.length === 0 ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">No join requests or attendees yet.</p>
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  No join requests or attendees yet.
+                </p>
               ) : (
                 <ul className="flex flex-col gap-2">
                   {people.map((person) => {
                     const busy =
                       (respond.isPending && respond.variables?.id === person.join_request_id) ||
-                      (remove.isPending && remove.variables?.join_request_id === person.join_request_id);
+                      (remove.isPending &&
+                        remove.variables?.join_request_id === person.join_request_id);
                     return (
                       <AttendeeRow
                         key={person.join_request_id}
                         person={person}
                         busy={busy}
-                        onAccept={() => respond.mutate({ id: person.join_request_id, status: "accepted" })}
-                        onDecline={() => respond.mutate({ id: person.join_request_id, status: "rejected" })}
+                        onAccept={() =>
+                          respond.mutate({ id: person.join_request_id, status: "accepted" })
+                        }
+                        onDecline={() =>
+                          respond.mutate({ id: person.join_request_id, status: "rejected" })
+                        }
                         onRemove={() => setPersonToRemove(person)}
                       />
                     );
@@ -204,7 +225,8 @@ function AttendeeRow({
           </div>
           <div className="mt-1 flex flex-wrap gap-1.5">
             <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-              <Star className="h-3 w-3 fill-current" /> {Number(person.rating ?? 5).toFixed(1)} · {person.total_reviews} reviews
+              <Star className="h-3 w-3 fill-current" /> {Number(person.rating ?? 5).toFixed(1)} ·{" "}
+              {person.total_reviews} reviews
             </span>
             <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-[10px] font-semibold text-green-600 dark:text-green-400">
               ⭐ {label}
@@ -215,7 +237,9 @@ function AttendeeRow({
             <span className="truncate">{person.city || "GPS profile location missing"}</span>
           </p>
         </div>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${person.status === "accepted" ? "bg-green-500/15 text-green-600 dark:text-green-400" : "bg-amber-500/15 text-amber-600 dark:text-amber-400"}`}>
+        <span
+          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${person.status === "accepted" ? "bg-green-500/15 text-green-600 dark:text-green-400" : "bg-amber-500/15 text-amber-600 dark:text-amber-400"}`}
+        >
           {person.status === "accepted" ? "Joined" : "Pending"}
         </span>
       </div>

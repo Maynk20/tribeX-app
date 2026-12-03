@@ -15,6 +15,8 @@ import {
   Users,
   Sparkles,
   Loader2,
+  Pencil,
+  MessageSquare,
 } from "lucide-react";
 import {
   getProfile,
@@ -121,7 +123,7 @@ function Profile() {
 
   if (!loading && !user) {
     return (
-      <div className="page-in flex flex-col items-start gap-4 px-5 pt-8">
+      <div className="page-in mx-auto flex w-full max-w-md flex-col items-start gap-4 px-5 pt-10">
         <h1 className="text-2xl font-bold tracking-tight">Your profile</h1>
         <p className="text-sm text-muted-foreground">
           Sign in to see your hosted plans, ratings and squad stats.
@@ -173,7 +175,7 @@ function Profile() {
   }
 
   return (
-    <div className="page-in flex flex-col gap-5 px-5 pt-6">
+    <div className="page-in mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-6 sm:px-6">
       <header className="flex items-start justify-between">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
@@ -445,24 +447,39 @@ function Profile() {
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <button
+                        type="button"
                         onClick={() => setManageActivityId(p.id)}
                         className={`relative flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
                           pending > 0
                             ? "bg-primary text-primary-foreground hover:scale-105"
-                            : "border border-border/60 bg-background text-foreground hover:border-primary/60"
+                            : "bg-primary/15 text-primary hover:bg-primary/20"
                         }`}
                         title="Manage requests"
                       >
-                        Manage
-                        {pending > 0 && (
-                          <span className="ml-0.5 rounded-full bg-background/25 px-1.5 py-0.5 text-[10px] font-bold">
-                            {pending}
-                          </span>
-                        )}
+                        {pending > 0 ? `Manage (${pending})` : "Manage"}
                       </button>
                       <button
+                        type="button"
+                        onClick={() => setEditingPlan(p)}
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-border/60 bg-background text-primary transition hover:border-primary/60 active:scale-95"
+                        aria-label="Edit plan"
+                        title="Edit plan"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <Link
+                        to="/chat/$activityId"
+                        params={{ activityId: p.id }}
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-border/60 bg-background text-emerald-500 transition hover:border-emerald-500/60 active:scale-95"
+                        aria-label="Squad chat"
+                        title="Squad chat"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" />
+                      </Link>
+                      <button
+                        type="button"
                         onClick={() => setDeletingPlan(p)}
-                        className="flex h-8 w-8 items-center justify-center rounded-full border border-border/60 bg-background text-muted-foreground transition hover:border-destructive/60 hover:text-destructive active:scale-95"
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-border/60 bg-background text-destructive transition hover:border-destructive/60 active:scale-95"
                         aria-label="Delete plan"
                         title="Delete plan"
                       >

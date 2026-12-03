@@ -19,8 +19,12 @@ import {
   ChevronRight,
   ChevronDown,
   Info,
-  MapPin,
   Navigation,
+  Sun,
+  Moon,
+  Laptop,
+  AlertTriangle,
+  MessageSquare,
 } from "lucide-react";
 import {
   getProfile,
@@ -30,7 +34,11 @@ import {
   listBlockedUsers,
   unblockUser,
   saveVerifiedProfileLocation,
+  submitReport,
+  type ReportReason,
 } from "@/lib/services";
+import { useTheme, type ThemeMode } from "@/lib/theme";
+import { PlaceSearch } from "@/components/place-search";
 import {
   disablePushForCurrentUser,
   getPushStatus,
@@ -63,6 +71,7 @@ function SettingsPage() {
   const user = session?.user;
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { themeMode, setThemeMode } = useTheme();
 
   const { data: profile, isLoading: isProfileLoading } = useQuery({
     queryKey: ["profile", user?.id],
@@ -83,10 +92,12 @@ function SettingsPage() {
   const [editDraft, setEditDraft] = useState({
     full_name: "",
     phone: "",
-    gender: "",
+    gender: "Prefer not to say",
     city: "",
     bio: "",
     username: "",
+    latitude: null as number | null,
+    longitude: null as number | null,
   });
 
   // Avatar uploading state
@@ -107,15 +118,16 @@ function SettingsPage() {
   const [showBlockedModal, setShowBlockedModal] = useState(false);
 
   // Support modals & panels
-  const [showFaq, setShowFaq] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
   const [showReportModal, setShowReportModal] = useState(false);
+  const [reportCategory, setReportCategory] = useState<
+    "Safety & Conduct" | "Bug or Technical Glitch" | "Inappropriate Plan" | "Other"
+  >("Safety & Conduct");
   const [reportText, setReportText] = useState("");
   const [submittingReport, setSubmittingReport] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackRating, setFeedbackRating] = useState(5);
   const [feedbackText, setFeedbackText] = useState("");
-  const [submittingFeedback, setSubmittingFeedback] = useState(false);
 
   // Account deletion states
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -250,14 +262,24 @@ function SettingsPage() {
     }
   }
 
+  function normalizeGenderOption(raw: string | null | undefined): string {
+    const val = (raw ?? "").trim().toLowerCase();
+    if (val === "male") return "Male";
+    if (val === "female") return "Female";
+    if (val === "other" || val === "non-binary") return "Other";
+    return "Prefer not to say";
+  }
+
   function openEdit() {
     setEditDraft({
       full_name: profile?.full_name ?? "",
       phone: profile?.phone ?? "",
-      gender: profile?.gender ?? "",
+      gender: normalizeGenderOption(profile?.gender),
       city: profile?.city ?? "",
       bio: profile?.bio ?? "",
       username: profile?.username ?? "",
+      latitude: profile?.latitude ?? null,
+      longitude: profile?.longitude ?? null,
     });
     setModalAvatarFile(null);
     setModalAvatarPreview(profile?.avatar_url ?? null);
@@ -296,10 +318,13 @@ function SettingsPage() {
         full_name: name,
         username: uname,
         phone: editDraft.phone.trim() || null,
-        gender: editDraft.gender || null,
+        gender: editDraft.gender || "Prefer not to say",
         city: editDraft.city || null,
         bio: editDraft.bio.trim() || null,
         avatar_url: nextAvatarUrl,
+        ...(editDraft.latitude != null && editDraft.longitude != null
+          ? { latitude: editDraft.latitude, longitude: editDraft.longitude }
+          : {}),
       } as Parameters<typeof updateProfile>[1]);
 
       qc.setQueryData(["profile", user.id], (old: unknown) =>
@@ -310,9 +335,12 @@ function SettingsPage() {
               full_name: name,
               username: uname,
               phone: editDraft.phone.trim() || null,
-              gender: editDraft.gender || null,
+              gender: editDraft.gender || "Prefer not to say",
               city: editDraft.city || null,
               bio: editDraft.bio.trim() || null,
+              ...(editDraft.latitude != null && editDraft.longitude != null
+                ? { latitude: editDraft.latitude, longitude: editDraft.longitude }
+                : {}),
             }
           : old,
       );
@@ -335,7 +363,12 @@ function SettingsPage() {
     setFetchingGps(true);
     try {
       const updated = await saveVerifiedProfileLocation(user.id);
-      setEditDraft((d) => ({ ...d, city: updated.city ?? "" }));
+      setEditDraft((d) => ({
+        ...d,
+        city: updated.city ?? "",
+        latitude: updated.latitude ?? d.latitude,
+        longitude: updated.longitude ?? d.longitude,
+      }));
       await qc.invalidateQueries({ queryKey: ["profile", user.id] });
       toast.success("Profile location verified");
     } catch (err) {
@@ -345,25 +378,46 @@ function SettingsPage() {
     }
   }
 
-  // Support Submission Mock-ups
+  // Real Supabase Report submission matching Flutter ReportService.submitReport
   const handleReportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reportText.trim()) return;
+    const notes = reportText.trim();
+    if (!notes) {
+      toast.error("Please describe the issue in detail.");
+      return;
+    }
+    if (!user) {
+      toast.error("Please sign in to submit a report.");
+      return;
+    }
     setSubmittingReport(true);
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    setSubmittingReport(false);
-    setShowReportModal(false);
-    setReportText("");
-    toast.success("Issue reported! Our support team will look into it.");
+    try {
+      let reason: ReportReason = "other";
+      if (reportCategory === "Safety & Conduct") reason = "unsafe_behavior";
+      else if (reportCategory === "Inappropriate Plan") reason = "inappropriate_content";
+
+      const ok = await submitReport({
+        targetType: "user",
+        targetId: user.id,
+        reason,
+        notes: `[${reportCategory}] ${notes}`,
+      });
+      if (ok) {
+        setShowReportModal(false);
+        setReportText("");
+        toast.success("Report submitted. Safety team will review it.");
+      } else {
+        toast.error("Couldn't submit report right now. Please try again.");
+      }
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't submit report right now."));
+    } finally {
+      setSubmittingReport(false);
+    }
   };
 
-  const handleFeedbackSubmit = async (e: React.FormEvent) => {
+  const handleFeedbackSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmittingFeedback(true);
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    setSubmittingFeedback(false);
     setShowFeedbackModal(false);
     setFeedbackText("");
     toast.success("Thank you for your feedback!");
@@ -405,25 +459,25 @@ function SettingsPage() {
 
   const faqs = [
     {
-      q: "How do I join a plan?",
-      a: "Tap on any plan on the Explore tab, view the details, and request to join. The host will review and approve/reject your request.",
+      q: "How do join requests work?",
+      a: "When you tap Request to Join on a plan, the host receives a notification. Once approved by the host, the exact meeting coordinates unlock and you are added to the squad chat.",
     },
     {
-      q: "How do I host a plan?",
-      a: "Tap on the Create tab in the bottom bar, fill in the activity title, description, category, venue, and time, and publish it.",
+      q: "Is tribeX free to use?",
+      a: "Yes! Discovering plans, hosting activities, and squad chats are 100% free. Any event costs (e.g. turf rental or cafe bill) are settled directly between squad members.",
     },
     {
-      q: "Are payments handled in the app?",
-      a: "No, tribeX does not handle payments directly. Any cost per head should be settled with the host directly.",
+      q: "What is the Safety Shield?",
+      a: "Safety Shield hides the exact venue coordinates on public feeds for restricted plans (such as Women-Only or Verified-Only activities) until the host approves your request.",
     },
     {
-      q: "How does the Reliability Score work?",
-      a: "Your Reliability Score reflects your attendance. Joining plans and attending venue check-ins increases it, while hosting/joining and failing to show up decreases it.",
+      q: "How is Reliability Score calculated?",
+      a: "Your Reliability Score increases when you attend plans and complete venue GPS check-ins on time. Missing events without notice or being marked as a no-show lowers it.",
     },
   ];
 
   return (
-    <div className="page-in flex flex-col gap-5 px-5 pt-6 pb-20">
+    <div className="page-in mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pt-6 pb-20 sm:px-6">
       <header className="flex items-center gap-3">
         <Link
           to="/profile"
@@ -506,83 +560,147 @@ function SettingsPage() {
         </div>
       </section>
 
-      {/* Notifications Section */}
+      {/* Preferences Section: Appearance (System/Light/Dark) + Notifications + Blocked */}
       <section className="rounded-3xl border border-border/60 bg-card p-5">
         <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Notifications
+          Preferences
         </h3>
-        <button
-          onClick={togglePush}
-          disabled={pushBusy}
-          className="flex items-center justify-between w-full rounded-2xl border border-border/60 bg-background/50 px-4 py-3.5 text-sm font-semibold transition hover:bg-accent active:scale-[0.99] disabled:opacity-60"
-        >
-          <span className="flex items-center gap-3">
-            {pushOn ? (
-              <Bell className="h-4 w-4 text-primary" />
-            ) : (
-              <BellOff className="h-4 w-4 text-muted-foreground" />
-            )}
-            Push Notifications
-          </span>
-          <span
-            className={`text-xs font-bold ${pushOn ? "text-primary" : "text-muted-foreground"}`}
+        <div className="flex flex-col gap-2.5">
+          {/* Appearance Switcher matching Flutter SettingsScreen */}
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-background/50 px-4 py-3">
+            <div className="flex items-center gap-3 min-w-0">
+              {themeMode === "dark" ? (
+                <Moon className="h-4 w-4 shrink-0 text-primary" />
+              ) : themeMode === "light" ? (
+                <Sun className="h-4 w-4 shrink-0 text-primary" />
+              ) : (
+                <Laptop className="h-4 w-4 shrink-0 text-primary" />
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">Appearance</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {themeMode === "system"
+                    ? "System Theme"
+                    : themeMode === "dark"
+                      ? "Dark Theme"
+                      : "Light Theme"}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center rounded-xl border border-border bg-muted p-1">
+              {(
+                [
+                  { mode: "system" as ThemeMode, label: "System", Icon: Laptop },
+                  { mode: "light" as ThemeMode, label: "Light", Icon: Sun },
+                  { mode: "dark" as ThemeMode, label: "Dark", Icon: Moon },
+                ] as const
+              ).map(({ mode, label, Icon }) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setThemeMode(mode)}
+                  aria-label={`${label} theme`}
+                  title={`${label} theme`}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                    themeMode === mode
+                      ? "bg-card text-primary shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={togglePush}
+            disabled={pushBusy}
+            className="flex items-center justify-between w-full rounded-2xl border border-border/60 bg-background/50 px-4 py-3.5 text-sm font-semibold transition hover:bg-accent active:scale-[0.99] disabled:opacity-60"
           >
-            {pushOn ? "ENABLED" : "DISABLED"}
-          </span>
-        </button>
+            <span className="flex items-center gap-3">
+              {pushOn ? (
+                <Bell className="h-4 w-4 text-primary" />
+              ) : (
+                <BellOff className="h-4 w-4 text-muted-foreground" />
+              )}
+              Push Notifications
+            </span>
+            <span
+              className={`text-xs font-bold ${pushOn ? "text-primary" : "text-muted-foreground"}`}
+            >
+              {pushOn ? "ENABLED" : "DISABLED"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowBlockedModal(true)}
+            className="flex items-center justify-between w-full rounded-2xl border border-border/60 bg-background/50 px-4 py-3.5 text-sm font-semibold transition hover:bg-accent active:scale-[0.99]"
+          >
+            <span className="flex items-center gap-3">
+              <UserX className="h-4 w-4 text-primary" />
+              Blocked Users
+            </span>
+            <span className="text-xs font-bold text-muted-foreground">
+              {blockedUsers.length} active
+            </span>
+          </button>
+        </div>
       </section>
 
-      {/* Privacy Section */}
-      <section className="rounded-3xl border border-border/60 bg-card p-5">
-        <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Privacy
-        </h3>
-        <button
-          onClick={() => setShowBlockedModal(true)}
-          className="flex items-center justify-between w-full rounded-2xl border border-border/60 bg-background/50 px-4 py-3.5 text-sm font-semibold transition hover:bg-accent active:scale-[0.99]"
-        >
-          <span className="flex items-center gap-3">
-            <UserX className="h-4 w-4 text-primary" />
-            Blocked Users
-          </span>
-          <span className="text-xs font-bold text-muted-foreground">
-            {blockedUsers.length} active
-          </span>
-        </button>
-      </section>
-
-      {/* Help & Support Section */}
+      {/* Help & Support Section with inline expandable FAQs matching Flutter */}
       <section className="rounded-3xl border border-border/60 bg-card p-5">
         <h3 className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Help &amp; Support
         </h3>
         <div className="flex flex-col gap-2">
+          <div className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60 bg-background/50">
+            {faqs.map((faq, idx) => {
+              const isOpen = openFaqIndex === idx;
+              return (
+                <div key={faq.q}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-xs font-semibold transition hover:bg-accent sm:text-sm"
+                  >
+                    <span>{faq.q}</span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <p className="px-4 pb-3.5 text-xs leading-relaxed text-muted-foreground">
+                      {faq.a}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
           <button
-            onClick={() => setShowFaq(true)}
-            className="flex items-center justify-between w-full rounded-2xl border border-border/60 bg-background/50 px-4 py-3.5 text-sm font-semibold transition hover:bg-accent active:scale-[0.99]"
-          >
-            <span className="flex items-center gap-3">
-              <LifeBuoy className="h-4 w-4 text-primary" />
-              Frequently Asked Questions (FAQ)
-            </span>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </button>
-          <button
+            type="button"
             onClick={() => setShowReportModal(true)}
             className="flex items-center justify-between w-full rounded-2xl border border-border/60 bg-background/50 px-4 py-3.5 text-sm font-semibold transition hover:bg-accent active:scale-[0.99]"
           >
             <span className="flex items-center gap-3">
-              <ShieldAlert className="h-4 w-4 text-primary" />
-              Report a Problem
+              <AlertTriangle className="h-4 w-4 text-primary" />
+              Report an Issue
             </span>
             <ChevronRight className="h-4 w-4 text-muted-foreground" />
           </button>
           <button
+            type="button"
             onClick={() => setShowFeedbackModal(true)}
             className="flex items-center justify-between w-full rounded-2xl border border-border/60 bg-background/50 px-4 py-3.5 text-sm font-semibold transition hover:bg-accent active:scale-[0.99]"
           >
             <span className="flex items-center gap-3">
-              <Info className="h-4 w-4 text-primary" />
+              <MessageSquare className="h-4 w-4 text-primary" />
               Send Feedback
             </span>
             <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -683,7 +801,7 @@ function SettingsPage() {
                     <button
                       type="button"
                       onClick={() => modalFileRef.current?.click()}
-                      className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold hover:bg-secondary/80"
+                      className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground hover:bg-accent"
                     >
                       {modalAvatarPreview && !modalAvatarRemoved ? "Change Photo" : "Upload Photo"}
                     </button>
@@ -746,11 +864,10 @@ function SettingsPage() {
                     onChange={(e) => setEditDraft((d) => ({ ...d, gender: e.target.value }))}
                     className="rounded-2xl border border-border/60 bg-background px-3 py-2 outline-none focus:border-primary"
                   >
-                    <option value="">Prefer not to say</option>
-                    <option value="female">Female</option>
-                    <option value="male">Male</option>
-                    <option value="non-binary">Non-binary</option>
-                    <option value="other">Other</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                    <option value="Prefer not to say">Prefer not to say</option>
                   </select>
                 </label>
                 <div className="flex flex-col gap-1">
@@ -758,13 +875,26 @@ function SettingsPage() {
                     Verified Profile Location
                   </span>
                   <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1 truncate rounded-2xl border border-border/60 bg-secondary/50 px-3 py-2 text-muted-foreground">
-                      {editDraft.city || "Location not set"}
+                    <div className="flex-1">
+                      <PlaceSearch
+                        variant="input"
+                        value={editDraft.city}
+                        placeholder="Search your city or use GPS"
+                        onSelect={(p) =>
+                          setEditDraft((d) => ({
+                            ...d,
+                            city: p.short || p.city || d.city,
+                            latitude: p.lat,
+                            longitude: p.lon,
+                          }))
+                        }
+                      />
                     </div>
                     <button
                       type="button"
                       onClick={handleFetchProfileGPS}
                       disabled={fetchingGps || savingEdit}
+                      title="Use current GPS location"
                       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition active:scale-95 disabled:opacity-60"
                     >
                       {fetchingGps ? (
@@ -878,56 +1008,7 @@ function SettingsPage() {
           document.body,
         )}
 
-      {/* FAQ Modal */}
-      {showFaq &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[99998] bg-black/80 p-4 backdrop-blur-sm"
-            onClick={() => setShowFaq(false)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="fixed left-1/2 top-1/2 z-[99999] max-h-[85vh] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border/60 bg-background p-6 shadow-2xl"
-            >
-              <div className="mb-4 flex items-center justify-between">
-                <h3 className="text-lg font-bold">Frequently Asked Questions</h3>
-                <button
-                  onClick={() => setShowFaq(false)}
-                  className="rounded-full p-1 hover:bg-accent"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="flex flex-col gap-3">
-                {faqs.map((faq, i) => (
-                  <div key={i} className="border-b border-border/60 pb-3">
-                    <button
-                      onClick={() => setOpenFaqIndex(openFaqIndex === i ? null : i)}
-                      className="flex items-center justify-between w-full text-left font-semibold text-sm py-2 hover:text-primary transition"
-                    >
-                      <span>{faq.q}</span>
-                      {openFaqIndex === i ? (
-                        <ChevronDown className="h-4 w-4 transform rotate-180 transition-transform" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4 transition-transform" />
-                      )}
-                    </button>
-                    {openFaqIndex === i && (
-                      <p className="mt-2 text-xs text-muted-foreground leading-relaxed">{faq.a}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <div className="mt-6 text-center text-xs text-muted-foreground">
-                Still have questions? Contact support below.
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
-
-      {/* Report a Problem Modal */}
+      {/* Report an Issue Modal backed by real Supabase reports table */}
       {showReportModal &&
         typeof document !== "undefined" &&
         createPortal(
@@ -941,7 +1022,7 @@ function SettingsPage() {
               className="fixed left-1/2 top-1/2 z-[99999] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border/60 bg-background p-6 shadow-2xl"
             >
               <div className="mb-4 flex items-center justify-between">
-                <h3 className="text-lg font-bold">Report a Problem</h3>
+                <h3 className="text-lg font-bold">Report an Issue</h3>
                 <button
                   type="button"
                   onClick={() => setShowReportModal(false)}
@@ -950,16 +1031,38 @@ function SettingsPage() {
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <p className="mb-3 text-xs text-muted-foreground leading-relaxed">
-                Describe the problem you're facing. Our technical crew will look into it.
-              </p>
+
+              <label className="mb-3 flex flex-col gap-1">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Issue Category
+                </span>
+                <select
+                  value={reportCategory}
+                  onChange={(e) =>
+                    setReportCategory(
+                      e.target.value as
+                        | "Safety & Conduct"
+                        | "Bug or Technical Glitch"
+                        | "Inappropriate Plan"
+                        | "Other",
+                    )
+                  }
+                  className="rounded-2xl border border-border/60 bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                >
+                  <option value="Safety & Conduct">Safety &amp; Conduct</option>
+                  <option value="Bug or Technical Glitch">Bug or Technical Glitch</option>
+                  <option value="Inappropriate Plan">Inappropriate Plan</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+
               <textarea
                 value={reportText}
                 onChange={(e) => setReportText(e.target.value)}
                 required
                 rows={4}
                 maxLength={500}
-                placeholder="Steps to reproduce, error message, or description..."
+                placeholder="Describe what happened in detail…"
                 className="w-full resize-none rounded-2xl border border-border/60 bg-background p-3 text-sm outline-none focus:border-primary"
               />
               <div className="mt-5 flex justify-end gap-2">
@@ -997,7 +1100,7 @@ function SettingsPage() {
               className="fixed left-1/2 top-1/2 z-[99999] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border/60 bg-background p-6 shadow-2xl"
             >
               <div className="mb-4 flex items-center justify-between">
-                <h3 className="text-lg font-bold">Send Feedback</h3>
+                <h3 className="text-lg font-bold">Send App Feedback</h3>
                 <button
                   type="button"
                   onClick={() => setShowFeedbackModal(false)}
@@ -1017,7 +1120,7 @@ function SettingsPage() {
                     <svg
                       className={`h-8 w-8 ${
                         star <= feedbackRating
-                          ? "fill-current text-primary"
+                          ? "fill-current text-amber-400"
                           : "text-muted-foreground"
                       }`}
                       viewBox="0 0 24 24"
@@ -1035,7 +1138,7 @@ function SettingsPage() {
                 onChange={(e) => setFeedbackText(e.target.value)}
                 rows={4}
                 maxLength={500}
-                placeholder="What do you love? What can we do better?"
+                placeholder="What can we improve about tribeX?"
                 className="w-full resize-none rounded-2xl border border-border/60 bg-background p-3 text-sm outline-none focus:border-primary"
               />
               <div className="mt-5 flex justify-end gap-2">
@@ -1048,10 +1151,9 @@ function SettingsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingFeedback}
-                  className="rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition hover:scale-[1.02] active:scale-95 disabled:opacity-60"
+                  className="rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition hover:scale-[1.02] active:scale-95"
                 >
-                  {submittingFeedback ? "Submitting..." : "Submit Feedback"}
+                  Send Feedback
                 </button>
               </div>
             </form>

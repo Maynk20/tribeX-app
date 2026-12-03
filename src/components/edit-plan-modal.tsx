@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Check, ImageIcon, Trash2, Lock, Link as LinkIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { getMeetingLink, updateActivity, uploadActivityImage, type Activity } fr
 import { useAuth } from "@/hooks/use-auth";
 import { friendlyError } from "@/lib/friendly-error";
 import { CATEGORIES, CATEGORY_GROUPS, AMENITIES, type AmenityKey } from "@/lib/categories";
+import { CoverPickerModal } from "@/components/cover-picker-modal";
 
 const schema = z
   .object({
@@ -61,7 +62,7 @@ export function EditPlanModal({
 }) {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [coverModalOpen, setCoverModalOpen] = useState(false);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -78,6 +79,7 @@ export function EditPlanModal({
   const [amenities, setAmenities] = useState<AmenityKey[]>([]);
   const [groupFilter, setGroupFilter] = useState<string>("Sports & Outdoor");
   const [existingImage, setExistingImage] = useState<string | null>(null);
+  const [customImageUrl, setCustomImageUrl] = useState<string | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageCleared, setImageCleared] = useState(false);
@@ -107,6 +109,7 @@ export function EditPlanModal({
     const g = CATEGORIES.find((c) => c.key === activity.category)?.group;
     if (g) setGroupFilter(g);
     setExistingImage(activity.image_url ?? null);
+    setCustomImageUrl(null);
     setImageFile(null);
     setImagePreview(null);
     setImageCleared(false);
@@ -146,7 +149,8 @@ export function EditPlanModal({
             .slice(0, 8)
         : [];
       let image_url: string | null | undefined = undefined;
-      if (imageCleared && !imageFile) image_url = null;
+      if (customImageUrl) image_url = customImageUrl;
+      else if (imageCleared && !imageFile) image_url = null;
       if (imageFile && user) {
         setUploading(true);
         try {
@@ -187,34 +191,17 @@ export function EditPlanModal({
     },
   });
 
-  function onPickImage(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Pick an image file");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image must be under 5MB");
-      return;
-    }
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
-    setImageCleared(false);
-  }
-
   function clearImage() {
     if (imagePreview) URL.revokeObjectURL(imagePreview);
     setImageFile(null);
+    setCustomImageUrl(null);
     setImagePreview(null);
     setImageCleared(true);
   }
 
   if (!open || !activity) return null;
 
-  const showImage = imagePreview || (!imageCleared && existingImage);
+  const displayImage = imagePreview ?? customImageUrl ?? (!imageCleared ? existingImage : null);
 
   if (typeof document === "undefined") return null;
 
@@ -226,7 +213,7 @@ export function EditPlanModal({
           mutation.mutate();
         }}
         onClick={(e) => e.stopPropagation()}
-        className="fixed left-1/2 top-1/2 z-[99999] max-h-[85vh] w-[90vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border/60 bg-background p-6 shadow-2xl"
+        className="fixed left-1/2 top-1/2 z-[99999] max-h-[85vh] w-[90vw] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border/60 bg-background p-6 shadow-2xl"
       >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-bold">Edit plan</h3>
@@ -241,20 +228,9 @@ export function EditPlanModal({
         </div>
 
         <div className="flex flex-col gap-3 text-sm">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={onPickImage}
-          />
-          {showImage ? (
-            <div className="relative overflow-hidden rounded-2xl border border-border/60">
-              <img
-                src={imagePreview ?? existingImage ?? ""}
-                alt=""
-                className="h-40 w-full object-cover"
-              />
+          {displayImage ? (
+            <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-muted">
+              <img src={displayImage} alt="" className="h-40 w-full object-cover" />
               <button
                 type="button"
                 onClick={clearImage}
@@ -265,7 +241,7 @@ export function EditPlanModal({
               </button>
               <button
                 type="button"
-                onClick={() => fileRef.current?.click()}
+                onClick={() => setCoverModalOpen(true)}
                 className="absolute bottom-2 right-2 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold shadow"
               >
                 Replace
@@ -274,7 +250,7 @@ export function EditPlanModal({
           ) : (
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
+              onClick={() => setCoverModalOpen(true)}
               className="flex h-28 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-background text-xs text-muted-foreground transition hover:border-primary/60 hover:text-primary"
             >
               <ImageIcon className="h-4 w-4" /> Add cover photo
@@ -328,7 +304,6 @@ export function EditPlanModal({
             </div>
             <div className="flex flex-wrap gap-2">
               {CATEGORIES.filter((c) => c.group === groupFilter).map((c) => {
-                const Icon = c.icon;
                 const active = form.category === c.key;
                 return (
                   <button
@@ -337,7 +312,7 @@ export function EditPlanModal({
                     onClick={() => setForm({ ...form, category: c.key })}
                     className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${active ? "border-primary bg-primary text-primary-foreground" : "border-border/60 bg-background text-muted-foreground"}`}
                   >
-                    <Icon className="h-3.5 w-3.5" />
+                    <span>{c.emoji}</span>
                     {c.label}
                   </button>
                 );
@@ -401,6 +376,18 @@ export function EditPlanModal({
                   maxLength={500}
                   onChange={(e) => setForm({ ...form, meeting_link: e.target.value })}
                   placeholder="https://meet.google.com/…"
+                  className="rounded-2xl border border-border/60 bg-background px-3 py-2 outline-none focus:border-primary"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Platform (optional)
+                </span>
+                <input
+                  value={form.location === "Online" ? "" : form.location}
+                  maxLength={120}
+                  onChange={(e) => setForm({ ...form, location: e.target.value })}
+                  placeholder="e.g. Google Meet or Discord Server"
                   className="rounded-2xl border border-border/60 bg-background px-3 py-2 outline-none focus:border-primary"
                 />
               </label>
@@ -509,6 +496,25 @@ export function EditPlanModal({
           </button>
         </div>
       </form>
+      <CoverPickerModal
+        open={coverModalOpen}
+        onClose={() => setCoverModalOpen(false)}
+        category={form.category}
+        onSelectFile={(file) => {
+          if (imagePreview) URL.revokeObjectURL(imagePreview);
+          setCustomImageUrl(null);
+          setImageFile(file);
+          setImagePreview(URL.createObjectURL(file));
+          setImageCleared(false);
+        }}
+        onSelectUrl={(url) => {
+          if (imagePreview) URL.revokeObjectURL(imagePreview);
+          setImageFile(null);
+          setImagePreview(null);
+          setCustomImageUrl(url);
+          setImageCleared(false);
+        }}
+      />
     </div>,
     document.body,
   );

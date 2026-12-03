@@ -44,8 +44,11 @@ export function SplitExpenseModal({
   }, [amount, effectiveIds.length]);
 
   function reset() {
-    setDescription(""); setAmount(""); setUpi("");
-    setSplitType("equal"); setSelected(new Set());
+    setDescription("");
+    setAmount("");
+    setUpi("");
+    setSplitType("equal");
+    setSelected(new Set());
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -84,7 +87,8 @@ export function SplitExpenseModal({
   function toggle(id: string) {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }
@@ -113,7 +117,10 @@ export function SplitExpenseModal({
               <div className="flex items-center gap-1 rounded-2xl border border-border/60 bg-background px-3 py-2.5 focus-within:border-primary">
                 <IndianRupee className="h-4 w-4 text-muted-foreground" />
                 <input
-                  type="number" step="0.01" min="0" inputMode="decimal"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  inputMode="decimal"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0.00"
@@ -134,7 +141,7 @@ export function SplitExpenseModal({
 
           <div className="flex flex-col gap-2">
             <span className="text-xs font-medium text-muted-foreground">Split</span>
-            <div className="grid grid-cols-2 gap-2 rounded-2xl bg-secondary p-1">
+            <div className="grid grid-cols-2 gap-2 rounded-2xl bg-muted p-1">
               {(["equal", "specific"] as const).map((t) => (
                 <button
                   key={t}
@@ -154,13 +161,19 @@ export function SplitExpenseModal({
                 <Users className="h-3.5 w-3.5" /> Members ({effectiveIds.length})
               </span>
               {perHead > 0 && (
-                <span className="text-[11px] font-semibold tabular-nums">₹{perHead.toFixed(2)} / person</span>
+                <span className="text-[11px] font-semibold tabular-nums">
+                  ₹{perHead.toFixed(2)} / person
+                </span>
               )}
             </div>
             <ul className="max-h-48 overflow-y-auto">
-              {isLoading && <li className="px-3 py-4 text-xs text-muted-foreground">Loading members…</li>}
+              {isLoading && (
+                <li className="px-3 py-4 text-xs text-muted-foreground">Loading members…</li>
+              )}
               {!isLoading && members.length === 0 && (
-                <li className="px-3 py-4 text-xs text-muted-foreground">No confirmed members yet.</li>
+                <li className="px-3 py-4 text-xs text-muted-foreground">
+                  No confirmed members yet.
+                </li>
               )}
               {members.map((m) => {
                 const included = splitType === "equal" ? true : selected.has(m.id);
@@ -173,12 +186,33 @@ export function SplitExpenseModal({
                       onClick={() => toggle(m.id)}
                       className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent ${included ? "" : "opacity-60"}`}
                     >
-                      <span className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-secondary text-[11px] font-semibold">
-                        {m.avatar_url ? <img src={m.avatar_url} alt="" className="h-full w-full object-cover" /> : name.slice(0, 1).toUpperCase()}
+                      <span className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-muted text-[11px] font-semibold">
+                        {m.avatar_url ? (
+                          <img src={m.avatar_url} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          name.slice(0, 1).toUpperCase()
+                        )}
                       </span>
-                      <span className="min-w-0 flex-1 truncate">{name}{m.id === currentUserId && <span className="ml-1 text-[10px] text-muted-foreground">(you)</span>}</span>
-                      <span className={`h-4 w-4 rounded border ${included ? "border-primary bg-primary" : "border-border"}`}>
-                        {included && <svg viewBox="0 0 24 24" className="h-full w-full text-primary-foreground"><path fill="currentColor" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>}
+                      <span className="min-w-0 flex-1 truncate">
+                        {name}
+                        {m.id === currentUserId && (
+                          <span className="ml-1 text-[10px] text-muted-foreground">(you)</span>
+                        )}
+                      </span>
+                      <span
+                        className={`h-4 w-4 rounded border ${included ? "border-primary bg-primary" : "border-border"}`}
+                      >
+                        {included && (
+                          <svg
+                            viewBox="0 0 24 24"
+                            className="h-full w-full text-primary-foreground"
+                          >
+                            <path
+                              fill="currentColor"
+                              d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"
+                            />
+                          </svg>
+                        )}
                       </span>
                     </button>
                   </li>
@@ -192,12 +226,16 @@ export function SplitExpenseModal({
               type="button"
               onClick={() => onOpenChange(false)}
               className="rounded-full px-4 py-2 text-sm font-medium text-muted-foreground transition hover:bg-accent"
-            >Cancel</button>
+            >
+              Cancel
+            </button>
             <button
               type="submit"
               disabled={saving}
               className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:opacity-90 active:scale-95 disabled:opacity-60"
-            >{saving ? "Posting…" : "Post to chat"}</button>
+            >
+              {saving ? "Posting…" : "Post to chat"}
+            </button>
           </div>
         </form>
       </DialogContent>
