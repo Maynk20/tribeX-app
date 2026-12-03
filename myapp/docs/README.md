@@ -48,15 +48,15 @@
 
 ### Technology Stack
 
-| Layer | Technology | Key Details |
-|---|---|---|
-| **Mobile Client** | Flutter 3.32+ / Dart 3.8+ | Native compilation for Android & iOS (`/myapp`). |
-| **State Management** | Provider (`ChangeNotifier`) | Reactive, testable decoupled domain states. |
-| **Backend & DB** | Supabase (PostgreSQL 15+) | Managed Postgres with Row Level Security (RLS). |
-| **Spatial Engine** | PostGIS & Haversine | 15 km radial search, venue geofencing. |
-| **Realtime Engine** | Supabase Realtime | WebSocket multiplexed channels on Postgres WAL changes. |
-| **Storage** | Supabase Storage | S3-compatible buckets for plan covers, avatars, memories. |
-| **Hardware / OS** | Geolocator, Flutter Local Notifications | Android GPS permission pipelines, Foreground channels. |
+| Layer                | Technology                              | Key Details                                               |
+| -------------------- | --------------------------------------- | --------------------------------------------------------- |
+| **Mobile Client**    | Flutter 3.32+ / Dart 3.8+               | Native compilation for Android & iOS (`/myapp`).          |
+| **State Management** | Provider (`ChangeNotifier`)             | Reactive, testable decoupled domain states.               |
+| **Backend & DB**     | Supabase (PostgreSQL 15+)               | Managed Postgres with Row Level Security (RLS).           |
+| **Spatial Engine**   | PostGIS & Haversine                     | 15 km radial search, venue geofencing.                    |
+| **Realtime Engine**  | Supabase Realtime                       | WebSocket multiplexed channels on Postgres WAL changes.   |
+| **Storage**          | Supabase Storage                        | S3-compatible buckets for plan covers, avatars, memories. |
+| **Hardware / OS**    | Geolocator, Flutter Local Notifications | Android GPS permission pipelines, Foreground channels.    |
 
 ---
 
@@ -66,23 +66,24 @@
 
 The table below lists all production keys, secrets, API endpoints, and configuration parameters used across the TribeX mobile application and backend services:
 
-| Key / Variable Name | Active Value | Environment / File | Security Scope | Purpose / Usage |
-|---|---|---|---|---|
-| `SUPABASE_URL` | `https://ovknvssfrsuufuopbeqf.supabase.co` | `.env`<br/>`myapp/lib/services/supabase_service.dart` | **Public Client URL** | Primary Supabase API gateway endpoint for authentication, PostgREST queries, Realtime WebSockets, and Storage CDN. |
-| `SUPABASE_PUBLISHABLE_KEY`<br/>(`supabaseAnonKey`) | `sb_publishable_k8-EYhRp1ixYnTUCkWPaVQ_pbhzebqL` | `.env`<br/>`myapp/lib/services/supabase_service.dart` | **Public Client Key** | Client-side publishable key passed in request headers (`apikey`). Safe for Flutter and Web clients because database access is governed strictly by Postgres Row Level Security (RLS). |
-| `SUPABASE_PROJECT_ID` | `ovknvssfrsuufuopbeqf` | `.env` | **Public Identifier** | Unique Supabase project identifier used by the Supabase CLI for linking (`supabase link`), running migrations (`supabase db push`), and remote database management. |
-| `SUPABASE_SERVICE_ROLE_KEY` | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im92a252c3NmcnN1dWZ1b3BiZXFmIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4NDg4MTU2MiwiZXhwIjoyMTAwNDU3NTYyfQ.4UJRKPv1rTgVSsY0l9KEzbKeYe2Nw6i2lubez5FgPdU` | `.env` | **SECRET (Backend Only)** | High-privilege administrative service role key. Completely bypasses Row Level Security. Used for database migrations, administrative scripts, automated data seeding, and backend edge functions. **NEVER embedded in the mobile APK.** |
-| `GMAIL_USER` | `tribex.apk@gmail.com` | `.env` | **Operational Email** | Official service email account used for sending automated transactional emails, error reports, and system alerts. |
-| `GMAIL_APP_PASS` | `xmva hdqc hoqq xkly` | `.env` | **SECRET (Backend Only)** | Dedicated 16-character Google App Password used for authenticating with Gmail SMTP servers (`smtp.gmail.com:587` / `465`) without exposing master Google Account credentials. |
-| `OpenStreetMap Nominatim API` | `https://nominatim.openstreetmap.org` | `myapp/lib/services/location_service.dart`<br/>`myapp/lib/widgets/common/place_search_dialog.dart` | **Public Open API** | Free geocoding service. Reverse-geocodes GPS coordinates into human-readable localities and resolves 6-digit Indian PIN codes. Uses identifying header `User-Agent: TribeX-Flutter-App/1.0 (contact: tribex.apk@gmail.com)`. |
-| `Photon Geocoding API` | `https://photon.komoot.io/api/` | `myapp/lib/services/location_service.dart`<br/>`myapp/lib/widgets/common/place_search_dialog.dart` | **Public Open API** | High-performance search autocomplete endpoint for searching places, venues, and landmarks in India. No API key required. |
-| `Supabase Storage Buckets` | `activity-covers`, `avatars`, `event-memories` | `myapp/lib/services/storage_service.dart` | **Public Storage Buckets** | S3-compatible cloud storage buckets for plan covers, profile avatars, and post-event memories. Publicly readable via CDN URLs; upload-restricted to authenticated sessions. |
+| Key / Variable Name                                | Active Value                                     | Environment / File                                                                                 | Security Scope             | Purpose / Usage                                                                                                                                                                                                                                             |
+| -------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SUPABASE_URL`                                     | `https://ovknvssfrsuufuopbeqf.supabase.co`       | `.env`<br/>`myapp/lib/services/supabase_service.dart`                                              | **Public Client URL**      | Primary Supabase API gateway endpoint for authentication, PostgREST queries, Realtime WebSockets, and Storage CDN.                                                                                                                                          |
+| `SUPABASE_PUBLISHABLE_KEY`<br/>(`supabaseAnonKey`) | `sb_publishable_k8-EYhRp1ixYnTUCkWPaVQ_pbhzebqL` | `.env`<br/>`myapp/lib/services/supabase_service.dart`                                              | **Public Client Key**      | Client-side publishable key passed in request headers (`apikey`). Safe for Flutter and Web clients because database access is governed strictly by Postgres Row Level Security (RLS).                                                                       |
+| `SUPABASE_PROJECT_ID`                              | `ovknvssfrsuufuopbeqf`                           | `.env`                                                                                             | **Public Identifier**      | Unique Supabase project identifier used by the Supabase CLI for linking (`supabase link`), running migrations (`supabase db push`), and remote database management.                                                                                         |
+| `SUPABASE_SERVICE_ROLE_KEY`                        | `<REDACTED — set in .env / server host only>`    | `.env`                                                                                             | **SECRET (Backend Only)**  | High-privilege administrative service role key. Completely bypasses Row Level Security. Used for database migrations, administrative scripts, automated data seeding, and backend edge functions. **NEVER embedded in the mobile APK or committed to Git.** |
+| `GMAIL_USER`                                       | `<configured operational sender email>`          | `.env`                                                                                             | **Operational Email**      | Official service email account used for sending automated transactional emails, error reports, and system alerts.                                                                                                                                           |
+| `GMAIL_APP_PASS`                                   | `<REDACTED — set in .env / server host only>`    | `.env`                                                                                             | **SECRET (Backend Only)**  | Dedicated 16-character Google App Password used for authenticating with Gmail SMTP servers (`smtp.gmail.com:465` / `587`) without exposing master Google Account credentials.                                                                               |
+| `OpenStreetMap Nominatim API`                      | `https://nominatim.openstreetmap.org`            | `myapp/lib/services/location_service.dart`<br/>`myapp/lib/widgets/common/place_search_dialog.dart` | **Public Open API**        | Free geocoding service. Reverse-geocodes GPS coordinates into human-readable localities and resolves 6-digit Indian PIN codes. Uses identifying header `User-Agent: TribeX-Flutter-App/1.0 (contact: tribex.apk@gmail.com)`.                                |
+| `Photon Geocoding API`                             | `https://photon.komoot.io/api/`                  | `myapp/lib/services/location_service.dart`<br/>`myapp/lib/widgets/common/place_search_dialog.dart` | **Public Open API**        | High-performance search autocomplete endpoint for searching places, venues, and landmarks in India. No API key required.                                                                                                                                    |
+| `Supabase Storage Buckets`                         | `activity-covers`, `avatars`, `event-memories`   | `myapp/lib/services/storage_service.dart`                                                          | **Public Storage Buckets** | S3-compatible cloud storage buckets for plan covers, profile avatars, and post-event memories. Publicly readable via CDN URLs; upload-restricted to authenticated sessions.                                                                                 |
 
 ---
 
 ### 2.2 Detailed Usage & Integration Points
 
 #### 1. Supabase Client Initialization (`SupabaseService`)
+
 - **Location:** `myapp/lib/services/supabase_service.dart`
 - **Code Implementation:**
   ```dart
@@ -106,6 +107,7 @@ The table below lists all production keys, secrets, API endpoints, and configura
   - **Realtime Engine:** Maintains WebSocket subscriptions for live chat messages, attendee updates, and plan notifications.
 
 #### 2. Backend Migrations & Database Administration (`SUPABASE_SERVICE_ROLE_KEY`)
+
 - **Location:** `.env` (Project Root)
 - **How It Is Used:**
   Used by the Supabase CLI (`npx supabase db push`) and administrative scripts to execute DDL migrations and bypass RLS when managing system-level records:
@@ -115,11 +117,12 @@ The table below lists all production keys, secrets, API endpoints, and configura
 - **Security Rule:** This key is strictly isolated in the root environment file and is never imported, referenced, or bundled into `/myapp` Flutter release binaries.
 
 #### 3. Reverse & Forward Geocoding (`Nominatim` & `Photon`)
+
 - **Location:** `myapp/lib/services/location_service.dart` & `myapp/lib/widgets/common/place_search_dialog.dart`
 - **How It Is Used:**
   - **GPS Reverse Geocoding:** When a user taps **"Use Current Location"** on the Edit Profile or Create Plan screens, `LocationService.reverseGeocode(lat, lon)` requests:
     `https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lon&zoom=18&addressdetails=1`
-    It parses the response into local sub-district, city (e.g. *"Bandra West, Mumbai"*), state, and postal code.
+    It parses the response into local sub-district, city (e.g. _"Bandra West, Mumbai"_), state, and postal code.
   - **Indian PIN Code Resolution:** If the user enters a 6-digit PIN code (e.g. `400050`), `_searchNominatimPincode()` queries:
     `https://nominatim.openstreetmap.org/search?format=json&postalcode=400050&countrycodes=in`
   - **Fast Venue Autocomplete:** When searching for a meeting point or stadium, `_searchPhoton(query)` queries:
@@ -128,14 +131,14 @@ The table below lists all production keys, secrets, API endpoints, and configura
     `User-Agent: TribeX-Flutter-App/1.0 (contact: tribex.apk@gmail.com)`.
 
 #### 4. Transactional Alerts & System Email (`GMAIL_APP_PASS`)
-- **Location:** `.env`
-- **Credentials:**
-  - Email: `tribex.apk@gmail.com`
-  - App Password: `xmva hdqc hoqq xkly`
+
+- **Location:** `.env` (never commit to Git)
+- **Credentials:** Set `GMAIL_USER` and `GMAIL_APP_PASS` via local `.env` or hosting environment variables.
 - **How It Is Used:**
   Configured for SMTP delivery over TLS (`smtp.gmail.com:587`). Used by administrative notification services to dispatch transactional emails, OTP verification fallbacks, and engineering error reports.
 
 #### 5. Supabase Storage Buckets
+
 - **Location:** `myapp/lib/services/storage_service.dart`
 - **Buckets Configured:**
   - `activity-covers`: Stores cover banners uploaded during Step 1 of plan creation (max 5 MB).
@@ -242,7 +245,7 @@ sequenceDiagram
     User->>ExploreScreen: Opens Explore tab
     ExploreScreen->>ActivitiesState: fetchActivities()
     ActivitiesState->>ActivitiesState: restoreLocation() (reads SharedPreferences)
-    
+
     alt User has GPS / Chosen Place
         ActivitiesState->>SupabaseService: fetchNearbyActivities(lat, lng, radiusKm: 15.0)
         SupabaseService->>PostGIS: rpc('get_nearby_activities', {user_lat, user_lng, radius_km: 15.0})
@@ -273,21 +276,21 @@ graph TD
     B --> B3[Enter Description: min 10 chars]
     B --> B4[Pick Cover Photo / Upload to Storage]
     B --> C[Validate Step 1 & Proceed]
-    
+
     C --> D[Step 2: Date, Time & Venue]
     D --> D1[Pick Activity Date & Start Time]
     D --> D2{Is Activity Online?}
     D2 -- Yes --> D3[Input Meeting Link e.g. Google Meet]
     D2 -- No --> D4[Venue Address + Search Location / GPS Pin]
     D --> E[Validate Step 2 & Proceed]
-    
+
     E --> F[Step 3: Squad & Safety Parameters]
     F --> F1[Total Slots: 2 to 100]
     F --> F2[Cost Per Head: 0 = Free, >0 = Paid]
     F --> F3[Safety Toggles: Women Only / Verified Only]
     F --> F4[Amenities: Parking, AC, Equipment]
     F --> G[Tap 'Create Plan']
-    
+
     G --> H[Supabase INSERT into public.activities]
     H --> I[ActivitiesState.fetchActivities & refresh cache]
     I --> J[Toast Success & Auto-Navigate to Hosted Plan]
@@ -357,12 +360,14 @@ sequenceDiagram
 ### 3.6 Interactive Polls & Group Expense Splitting
 
 #### Interactive Polls
+
 - Polls are created directly inside the Squad Chat via `CreatePollModal`.
 - Polls can be **single-choice** or **multi-choice**.
 - When voting on single-choice polls, the previous vote is replaced seamlessly.
 - Votes are recorded in `public.poll_votes` with authoritative upsert triggers maintaining `poll_options.vote_count`.
 
 #### Group Expense Splitting
+
 - The plan host or attendees can split expenses using `SplitExpenseModal`.
 - Calculates equal shares or custom allocations across all active squad members.
 - Individual member balances, settlement statuses, and payment marks are tracked in `public.expense_splits`.
@@ -395,12 +400,12 @@ myapp/lib/state/
 
 ### State Interaction Matrix
 
-| State Class | Primary Supabase Tables / RPCs | Key In-Memory Caches | Realtime Channels |
-|---|---|---|---|
-| `ActivitiesState` | `activities`, `join_requests`, `profiles_public`<br/>RPCs: `get_nearby_activities`, `list_activity_join_profiles`, `check_in_activity` | `_profileCache`<br/>`_requestsByActivity`<br/>`_filterCache` | `activities_public_channel`<br/>`join_requests_user_channel` |
-| `ChatState` | `messages`, `polls`, `poll_votes`, `expenses`, `expense_splits`, `squad_members` | `_messagesByActivity`<br/>`_squadMembersByActivity`<br/>`_userPollVotes` | `activity_chat:{activityId}` (dynamic multiplexed) |
-| `AuthState` | `profiles`, `auth.users` | `_currentUser`<br/>`_userProfile` | Session state change listener |
-| `NotificationsState`| `notifications` | `_notifications`<br/>`_unreadCount` | `notifications_channel:{userId}` |
+| State Class          | Primary Supabase Tables / RPCs                                                                                                         | Key In-Memory Caches                                                     | Realtime Channels                                            |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| `ActivitiesState`    | `activities`, `join_requests`, `profiles_public`<br/>RPCs: `get_nearby_activities`, `list_activity_join_profiles`, `check_in_activity` | `_profileCache`<br/>`_requestsByActivity`<br/>`_filterCache`             | `activities_public_channel`<br/>`join_requests_user_channel` |
+| `ChatState`          | `messages`, `polls`, `poll_votes`, `expenses`, `expense_splits`, `squad_members`                                                       | `_messagesByActivity`<br/>`_squadMembersByActivity`<br/>`_userPollVotes` | `activity_chat:{activityId}` (dynamic multiplexed)           |
+| `AuthState`          | `profiles`, `auth.users`                                                                                                               | `_currentUser`<br/>`_userProfile`                                        | Session state change listener                                |
+| `NotificationsState` | `notifications`                                                                                                                        | `_notifications`<br/>`_unreadCount`                                      | `notifications_channel:{userId}`                             |
 
 ---
 
@@ -485,16 +490,20 @@ erDiagram
 ### 5.2 Complete Table Schemas
 
 #### `public.profiles` & `public.profiles_public`
+
 - **`public.profiles`**: Contains private user data including phone, terms acceptance, and GPS coordinates. Protected by RLS (`auth.uid() = id`).
 - **`public.profiles_public`**: A view created with security-definer privileges exposing only non-sensitive columns (`id, full_name, username, avatar_url, bio, rating, is_verified, reliability_score, created_at, updated_at`) to authenticated callers.
 
 #### `public.activities`
+
 Stores all plan records. Includes fields for PostGIS distance indexing (`latitude`, `longitude`), capacity tracking (`total_slots`, `slots_left`), safety rules (`women_only`, `verified_only`), and virtual metadata (`is_online`, `meeting_link`).
 
 #### `public.join_requests`
+
 Tracks attendees and their request states (`pending`, `accepted`, `rejected`). Records physical check-ins (`checked_in_at`) and attendance reliability (`no_show`).
 
 #### `public.messages`, `public.polls`, `public.expenses`
+
 Coordinates real-time squad communication, interactive voting, and bill splitting during the activity lifecycle.
 
 ---
@@ -535,14 +544,14 @@ WITH CHECK (
 
 ### 5.4 Stored Procedures (RPC Functions)
 
-| RPC Name | Access Level | Description |
-|---|---|---|
-| `get_nearby_activities` | `anon`, `authenticated` | Performs PostGIS spatial bounding-box & radial distance calculations ($\le 15\text{ km}$) while preserving virtual plans globally. |
-| `list_activity_join_profiles` | `authenticated` | Security-definer RPC restricted to activity hosts (`a.host_id = auth.uid()`). Returns flat requester profiles for the request management modal. |
-| `accept_join_request` | `authenticated` | Atomically locks the activity row, validates available slots (`slots_left > 0`), updates status to `accepted`, and decrements `slots_left`. |
-| `check_in_activity` | `authenticated` | Computes Haversine distance between attendee's real-time GPS coordinates and venue. Flags `checked_in_at` if within 100 meters. |
-| `vote_poll` | `authenticated` | Atomic poll voting transaction that enforces single/multi-choice integrity and increments vote tallies. |
-| `haversine_m` | `authenticated` | High-precision spherical distance calculation in meters between two lat/lng coordinates. |
+| RPC Name                      | Access Level            | Description                                                                                                                                     |
+| ----------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_nearby_activities`       | `anon`, `authenticated` | Performs PostGIS spatial bounding-box & radial distance calculations ($\le 15\text{ km}$) while preserving virtual plans globally.              |
+| `list_activity_join_profiles` | `authenticated`         | Security-definer RPC restricted to activity hosts (`a.host_id = auth.uid()`). Returns flat requester profiles for the request management modal. |
+| `accept_join_request`         | `authenticated`         | Atomically locks the activity row, validates available slots (`slots_left > 0`), updates status to `accepted`, and decrements `slots_left`.     |
+| `check_in_activity`           | `authenticated`         | Computes Haversine distance between attendee's real-time GPS coordinates and venue. Flags `checked_in_at` if within 100 meters.                 |
+| `vote_poll`                   | `authenticated`         | Atomic poll voting transaction that enforces single/multi-choice integrity and increments vote tallies.                                         |
+| `haversine_m`                 | `authenticated`         | High-precision spherical distance calculation in meters between two lat/lng coordinates.                                                        |
 
 ---
 
@@ -678,4 +687,4 @@ flutter build apk --debug
 
 ---
 
-*Documentation compiled and maintained for TribeX Mobile Engineering Team.*
+_Documentation compiled and maintained for TribeX Mobile Engineering Team._

@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite dev --port 8080 --strictPort",
     "build": "vite build",
-    "build:cap": "cross-env CAPACITOR_BUILD=true vite build && node scripts/prepare-capacitor-build.js",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
