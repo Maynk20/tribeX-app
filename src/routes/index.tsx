@@ -96,6 +96,7 @@ function Explore() {
   const [editingPlan, setEditingPlan] = useState<Activity | null>(null);
   const [deletingPlan, setDeletingPlan] = useState<Activity | null>(null);
   const [reportingPlan, setReportingPlan] = useState<Activity | null>(null);
+  const [avatarBroken, setAvatarBroken] = useState(false);
 
   useEffect(() => {
     const onScroll = () => {
@@ -252,6 +253,21 @@ function Explore() {
       toast.error(friendlyError(e, "Couldn't delete plan. Please try again."));
     },
   });
+
+  useEffect(() => {
+    setAvatarBroken(false);
+  }, [viewerProfile?.avatar_url]);
+
+  useEffect(() => {
+    if (!lightbox && !deletingPlan) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (lightbox) setLightbox(null);
+      else if (deletingPlan && !deleteMut.isPending) setDeletingPlan(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightbox, deletingPlan, deleteMut.isPending]);
 
   async function handleToggleUrgent(a: ActivityWithHost) {
     const activeUrgent = isUrgentActive(a);
@@ -519,8 +535,14 @@ function Explore() {
               className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-primary font-semibold text-primary-foreground transition hover:scale-105 active:scale-95"
               aria-label="View profile"
             >
-              {viewerProfile?.avatar_url ? (
-                <img src={viewerProfile.avatar_url} alt="" className="h-full w-full object-cover" />
+              {viewerProfile?.avatar_url && !avatarBroken ? (
+                <img
+                  src={viewerProfile.avatar_url}
+                  alt=""
+                  decoding="async"
+                  onError={() => setAvatarBroken(true)}
+                  className="h-full w-full object-cover"
+                />
               ) : (
                 <span className="flex h-full w-full items-center justify-center">
                   {(viewerProfile?.full_name ||
@@ -778,7 +800,11 @@ function Explore() {
 
       {/* Feed List / Loading / Error / Empty States */}
       {isLoading ? (
-        <ListSkeleton count={3} variant="card" />
+        <ListSkeleton
+          count={6}
+          variant="card"
+          className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-4"
+        />
       ) : error ? (
         !user ? (
           <div className="flex flex-col items-start gap-3 rounded-2xl border border-border/60 bg-card p-5 text-sm">
@@ -913,7 +939,7 @@ function Explore() {
                   }
                   navigate({ to: "/chat/$activityId", params: { activityId: a.id } });
                 }}
-                joining={join.isPending}
+                joining={join.isPending && join.variables === a.id}
               />
             ))}
           </ul>

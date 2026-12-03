@@ -20,7 +20,10 @@ function TabInner({ Icon, label }: { Icon: LucideIcon; label: string }): ReactNo
 
 export function BottomNav() {
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/85 backdrop-blur-xl">
+    <nav
+      aria-label="Primary navigation"
+      className="fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/85 shadow-[0_-4px_24px_-8px_rgba(0,0,0,0.08)] backdrop-blur-xl dark:shadow-none"
+    >
       <ul className="mx-auto grid max-w-2xl grid-cols-4 px-2 pb-[env(safe-area-inset-bottom)] pt-2">
         <li className="flex">
           <Link to="/" activeOptions={{ exact: true }} preload="intent" className={linkClass}>

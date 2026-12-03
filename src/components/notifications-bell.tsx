@@ -36,6 +36,7 @@ export function NotificationsBell({
   const { data: notifications = [] } = useQuery({
     queryKey: ["notifications", userId],
     queryFn: () => listNotifications(userId),
+    staleTime: 60_000,
   });
 
   const unread = notifications.filter((n) => !n.is_read).length;
@@ -67,10 +68,18 @@ export function NotificationsBell({
       .channel(`notifications:${userId}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        },
         (payload) => {
           const n = payload.new as Notification;
-          qc.setQueryData<Notification[]>(["notifications", userId], (prev) => [n, ...(prev ?? [])]);
+          qc.setQueryData<Notification[]>(["notifications", userId], (prev) => [
+            n,
+            ...(prev ?? []),
+          ]);
           qc.invalidateQueries({ queryKey: ["pending-requests-host", userId] });
           qc.invalidateQueries({ queryKey: ["my-join-requests", userId] });
           const aid = n.activity_id;
@@ -147,7 +156,9 @@ export function NotificationsBell({
                         if (!n.is_read) {
                           markNotificationRead(n.id).then(() => {
                             qc.setQueryData<Notification[]>(["notifications", userId], (prev) =>
-                              (prev ?? []).map((x) => (x.id === n.id ? { ...x, is_read: true } : x)),
+                              (prev ?? []).map((x) =>
+                                x.id === n.id ? { ...x, is_read: true } : x,
+                              ),
                             );
                           });
                         }
@@ -173,9 +184,7 @@ export function NotificationsBell({
                           {timeAgo(n.created_at)}
                         </span>
                       </div>
-                      {n.body && (
-                        <p className="mt-0.5 text-xs text-muted-foreground">{n.body}</p>
-                      )}
+                      {n.body && <p className="mt-0.5 text-xs text-muted-foreground">{n.body}</p>}
                     </button>
                   </li>
                 ))

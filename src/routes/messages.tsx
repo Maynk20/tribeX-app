@@ -197,58 +197,62 @@ function Messages() {
         )
       ) : (
         <ul className="flex flex-col">
-          {visibleChats.map((c) => {
-            const displayTime = c.lastMessage?.created_at ?? c.date_time;
-            const previewText = formatLastPreview(c, user!.id);
-            const hasHostAvatar = !!c.host?.avatar_url;
-
-            return (
-              <li key={c.id}>
-                <Link
-                  to="/chat/$activityId"
-                  params={{ activityId: c.id }}
-                  className="flex items-center gap-3.5 rounded-2xl border-b border-border/50 px-1 py-3 transition hover:bg-accent/40 active:scale-[0.99] last:border-b-0"
-                >
-                  {hasHostAvatar ? (
-                    <img
-                      src={c.host!.avatar_url!}
-                      alt=""
-                      className="h-12 w-12 shrink-0 rounded-full object-cover ring-1 ring-border/60"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-muted text-xl">
-                      {emojiFor(c.category)}
-                    </div>
-                  )}
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <h3 className="truncate text-sm font-semibold text-foreground">
-                          {c.title}
-                        </h3>
-                        <span
-                          className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${
-                            c.is_online
-                              ? "bg-primary/15 text-primary"
-                              : "bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          {c.is_online ? "Virtual" : "In-Person"}
-                        </span>
-                      </div>
-                      <span className="shrink-0 text-[11px] text-muted-foreground">
-                        {formatChatDate(displayTime)}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{previewText}</p>
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
+          {visibleChats.map((c) => (
+            <ChatRow key={c.id} chat={c} currentUserId={user!.id} />
+          ))}
         </ul>
       )}
     </div>
+  );
+}
+
+function ChatRow({ chat: c, currentUserId }: { chat: UserChatSummary; currentUserId: string }) {
+  const [avatarBroken, setAvatarBroken] = useState(false);
+  const displayTime = c.lastMessage?.created_at ?? c.date_time;
+  const previewText = formatLastPreview(c, currentUserId);
+  const hasHostAvatar = !!c.host?.avatar_url && !avatarBroken;
+
+  return (
+    <li>
+      <Link
+        to="/chat/$activityId"
+        params={{ activityId: c.id }}
+        className="flex items-center gap-3.5 rounded-2xl border-b border-border/50 px-1 py-3 transition hover:bg-accent/40 active:scale-[0.99] last:border-b-0"
+      >
+        {hasHostAvatar ? (
+          <img
+            src={c.host!.avatar_url!}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => setAvatarBroken(true)}
+            className="h-12 w-12 shrink-0 rounded-full object-cover ring-1 ring-border/60"
+          />
+        ) : (
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-muted text-xl">
+            {emojiFor(c.category)}
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h3 className="truncate text-sm font-semibold text-foreground">{c.title}</h3>
+              <span
+                className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                  c.is_online ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {c.is_online ? "Virtual" : "In-Person"}
+              </span>
+            </div>
+            <span className="shrink-0 text-[11px] text-muted-foreground">
+              {formatChatDate(displayTime)}
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">{previewText}</p>
+        </div>
+      </Link>
+    </li>
   );
 }

@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AMENITY_MAP, emojiForCategory, type AmenityKey } from "@/lib/categories";
-import { formatDateSeparator as _unused, formatWhen } from "@/lib/date-formatter";
+import { formatWhen } from "@/lib/date-formatter";
 import { formatDistance } from "@/lib/geo";
 import {
   getMeetingLink,
@@ -31,8 +31,6 @@ import {
   type MaskedActivity,
 } from "@/lib/services";
 import { friendlyError } from "@/lib/friendly-error";
-
-void _unused;
 
 export interface ActivityCardProps {
   activity: MaskedActivity<ActivityWithHost>;
@@ -83,6 +81,8 @@ export function ActivityCard({
   isPreview = false,
 }: ActivityCardProps) {
   const [openingMeeting, setOpeningMeeting] = useState(false);
+  const [imgBroken, setImgBroken] = useState(false);
+  const [avatarBroken, setAvatarBroken] = useState(false);
 
   const urgentSlots = a.slots_left <= 3;
   const hostName = a.host?.full_name || a.host?.username || "Host";
@@ -190,7 +190,7 @@ export function ActivityCard({
         </div>
       )}
 
-      {a.image_url && (
+      {a.image_url && !imgBroken && (
         <button
           type="button"
           onClick={(e) => {
@@ -204,6 +204,8 @@ export function ActivityCard({
             src={a.image_url}
             alt={a.title}
             loading="lazy"
+            decoding="async"
+            onError={() => setImgBroken(true)}
             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
           />
         </button>
@@ -347,11 +349,13 @@ export function ActivityCard({
             <span aria-hidden className="shrink-0">
               ·
             </span>
-            {a.host?.avatar_url ? (
+            {a.host?.avatar_url && !avatarBroken ? (
               <img
                 src={a.host.avatar_url}
                 alt=""
                 loading="lazy"
+                decoding="async"
+                onError={() => setAvatarBroken(true)}
                 className="h-4 w-4 shrink-0 rounded-full object-cover"
               />
             ) : (
@@ -489,7 +493,7 @@ export function ActivityCard({
                   disabled={joining || a.slots_left <= 0}
                   className="min-w-0 flex-1 truncate rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-transform hover:scale-[1.02] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100"
                 >
-                  {a.slots_left <= 0 ? "Full" : joining ? "…" : "Request to Join"}
+                  {a.slots_left <= 0 ? "Full" : joining ? "Sending…" : "Request to Join"}
                 </button>
               )}
             </>

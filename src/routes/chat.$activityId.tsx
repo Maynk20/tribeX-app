@@ -45,7 +45,7 @@ import { getSystemDisplayText, isSystemMessage, parseExpenseId } from "@/lib/mes
 import { friendlyError } from "@/lib/friendly-error";
 import { ExpenseCard } from "@/components/expense-card";
 import { MemoryBanner } from "@/components/memory-banner";
-import { ListSkeleton, PageLoader } from "@/components/ui/loader";
+import { ListSkeleton } from "@/components/ui/loader";
 
 const SplitExpenseModal = lazy(() =>
   import("@/components/split-expense-modal").then((m) => ({ default: m.SplitExpenseModal })),
@@ -115,6 +115,7 @@ function ChatPage() {
   const [showBlockConfirm, setShowBlockConfirm] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const didInitialScrollRef = useRef(false);
 
   const { data: activity, isLoading: isActivityLoading } = useQuery<ChatActivity | null>({
     queryKey: ["activity", activityId],
@@ -168,6 +169,7 @@ function ChatPage() {
     setOlderMessages([]);
     setOptimisticMsgs([]);
     setHasMoreOlder(true);
+    didInitialScrollRef.current = false;
   }, [activityId]);
 
   // Realtime WebSocket subscription for messages, expenses, and expense shares (matching Flutter ChatState)
@@ -258,7 +260,11 @@ function ChatPage() {
   }, [olderMessages, latestMessages, optimisticMsgs]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (combinedMessages.length === 0) return;
+    bottomRef.current?.scrollIntoView({
+      behavior: didInitialScrollRef.current ? "smooth" : "auto",
+    });
+    didInitialScrollRef.current = true;
   }, [combinedMessages.length]);
 
   async function handleLoadOlder() {
@@ -370,10 +376,6 @@ function ChatPage() {
         </button>
       </div>
     );
-  }
-
-  if (isActivityLoading) {
-    return <PageLoader label="Opening chat" />;
   }
 
   return (
@@ -504,7 +506,7 @@ function ChatPage() {
           <MemoryBanner activity={activity} canUpload={isMember} userId={user?.id} />
         )}
 
-        {isLoading ? (
+        {isActivityLoading || isLoading ? (
           <div className="flex flex-col gap-2">
             {[0, 1, 2].map((i) => (
               <div key={i} className="h-12 animate-pulse rounded-2xl bg-card" />
